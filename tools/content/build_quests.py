@@ -26,7 +26,8 @@ Star missions (`missions`, QuestMissionClearType values the server sends on acti
 from the wiki's own condition texts (Gamerch 特別報酬条件, JoJo Wiki, the Bahamut forum), mapped to
 the client's types through MISSION_TYPES; stages without one keep the server's default missions.
 Reward names stay as the wiki writes them (`nameJp`); `itemId` is set only when the name equals
-exactly one of the game's own ITEM_<id>_NAME labels (NFKC). Rewards are data only (not served).
+exactly one of the game's own ITEM_<id>_NAME labels (NFKC). The server pays the tactical first-clear
+Diamond and the specials with an `itemId` (quests.rs `StageDef::first_clear_rewards` / `special_rewards`).
 
 Defaults (stamina, rank EXP, gold, enemy level, enemies from the same JoJo part, a battle-ready map)
 grow with the chapter's position among chapters of its type and stay inside the game's limits

@@ -4,6 +4,7 @@ level, the value players listed) and uses per skill id, from the research pass's
 records (the tactical-era atwiki and the Bahamut forum, 2019). A skill is matched by its name
 against the game's own SKILL_NAME_<p>_<NN> labels of the statue's 3-digit prefix, after NFKC
 normalisation; names the labels do not have (translated ones) are skipped. Ids and numbers only.
+A skill the atwiki tags [連] (acts again at once, pages/24) gets "extraAction": true.
 
 Build 44 (--research-b44, each research-b44 family file; records of topic action_skills, high or
 medium): a dt_skill_uses_cooldown record names its skill label itself (SKILL_<p>_<NN>, checked against
@@ -74,7 +75,11 @@ for line in open(a.research, encoding="utf-8"):
         if not hit:
             unmatched += 1
             continue
+        # [連] (atwiki pages/24: the user's own turn comes again at once) -> extraAction; the server
+        # sends such a skill with skillWait 0 (docs/research/11 §3). [軽] has no numeric wait in any
+        # source and is not carried.
         out[hit] = {"coolTurn": int(ct.group(1)), **({"uses": int(uses.group(1))} if uses else {}),
+                    **({"extraAction": True} if "[連]" in seg else {}),
                     "page": r["url"], "accessed": r.get("accessed")}
 
 

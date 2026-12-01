@@ -1,5 +1,5 @@
 {
- "about": "Action-battle leader abilities (StatueInfo.leaderAbilityInfo, docs/research/30-action-battle.md §7): one entry per statue whose wiki leader ability has at least one line the action battle reads. The server sends {abilityId, abilityLevel, abilityName, abilityParamList, isInit true} with the params inline (paramListLv1_0..7 / paramListLv10_0..7 from lv1 / lv10). Units: p0 per mille (N% x 10, xX as (X-1) x 1000, flat values as they are, SP uses as the count); p1 the tribe or StatueType of a target; p2 seconds x 10, an HP threshold per mille or the holder tribe. \"left\" lists the hold categories of the lines not served. Built by tools/content/build_action_abilities.py.",
+ "about": "Action-battle leader abilities (StatueInfo.leaderAbilityInfo, docs/research/30-action-battle.md §7): one entry per statue whose wiki leader ability has at least one line the action battle reads. The server sends {abilityId, abilityLevel, abilityName, abilityParamList, isInit true} with the params inline (paramListLv1_0..7 / paramListLv10_0..7 from lv1 / lv10). Units: p0 per mille (N% x 10, xX as (X-1) x 1000, flat values as they are, SP uses as the count); p1 the tribe or StatueType of a target; p2 seconds x 10, an HP threshold per mille or the holder tribe; the BARRIER and HP1 charges are giveLimit (every slot 0). \"statues\": the statue abilities (StatueInfo.abilityList, the same inline form) from the --statue-research records. \"minds\": MindInfo.abilityInfo for the Minds in MIND_EXCEPTIONS (the same inline form, sent at the Mind level) from the Gamerch Mind capture. \"left\" lists the hold categories of the lines not served. Built by tools/content/build_action_abilities.py.",
  "sources": [
   {
    "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine snapshot)",
@@ -24,13 +24,31 @@
    "note": "research-b33/action and research-b43/assists leader_ability records: leader numbers only, for statues the Wayback dump lacks"
   },
   {
+   "source": "publisher announcement (gamer.ne.jp), v3 research pack",
+   "page": "https://www.gamer.ne.jp/news/201706010008/",
+   "accessed": "2026-12-01",
+   "pages": {
+    "STAT_4190_13": "https://www.gamer.ne.jp/news/201706010008/"
+   },
+   "note": "statue-ability numbers only (statues section); per-entry source ids and dates in each entry"
+  },
+  {
+   "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine snapshot)",
+   "page": "https://web.archive.org/web/20241110173914/https://jojodr.gamerch.com/%E2%98%862",
+   "accessed": "2026-11-14",
+   "pages": {
+    "MIND_2017": "https://web.archive.org/web/20241110173914/https://jojodr.gamerch.com/%E2%98%862"
+   },
+   "note": "Mind effect numbers only (minds section; single-Mind exceptions, Build 46); the Lv1 value of 2017 also on screenshot v3_appliv_04 of the v3 research pack"
+  },
+  {
    "source": "jdr-research",
    "doc": "docs/research/30-action-battle.md §7",
    "note": "units, conditions and the leader path read in the 3.12.0 client"
   },
   {
    "source": "jdr-default",
-   "note": "ability ids LEAD_<sid> and affect ids AF_* are ours; Lv10 = Lv1 where the wiki gives no usable MAX; abilityLevel 1"
+   "note": "ability ids LEAD_<sid> / STAT_<sid> / MIND_<mindId> and affect ids AF_* are ours; Lv10 = Lv1 where the wiki gives no usable MAX; abilityLevel 1"
   }
  ],
  "leaders": [
@@ -2376,11 +2394,15 @@
      "giveLimit": -1,
      "lv1": [70, 0, 0, 0, 0, 0, 0, 0],
      "lv10": [70, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+     "affectId": "AF_BARRIER",
+     "giveLimit": 1,
+     "lv1": [0, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [0, 0, 0, 0, 0, 0, 0, 0]
     }
    ],
-   "left": [
-    "barrier"
-   ],
+   "left": [],
    "source": {
     "kind": "wayback",
     "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine)",
@@ -2797,6 +2819,12 @@
    "abilityName": "ABI_LEAD_NAME_3321_03",
    "params": [
     {
+     "affectId": "AF_BARRIER",
+     "giveLimit": 1,
+     "lv1": [0, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
      "affectId": "AF_ORACHAGE_FAST",
      "giveLimit": -1,
      "lv1": [50, 0, 0, 0, 0, 0, 0, 0],
@@ -2809,9 +2837,7 @@
      "lv10": [100, 4, 0, 0, 0, 0, 0, 0]
     }
    ],
-   "left": [
-    "barrier"
-   ],
+   "left": [],
    "source": {
     "kind": "wayback",
     "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine)",
@@ -4057,15 +4083,19 @@
      "lv10": [300, 0, 0, 0, 0, 0, 0, 0]
     },
     {
+     "affectId": "AF_BARRIER",
+     "giveLimit": 1,
+     "lv1": [0, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
      "affectId": "AF_ATRBT_STAND_DMG_RATEADD",
      "giveLimit": -1,
      "lv1": [80, 5, 0, 0, 0, 0, 0, 0],
      "lv10": [120, 5, 0, 0, 0, 0, 0, 0]
     }
    ],
-   "left": [
-    "barrier"
-   ],
+   "left": [],
    "source": {
     "kind": "wayback",
     "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine)",
@@ -4207,9 +4237,73 @@
    }
   }
  ],
+ "statues": [
+  {
+   "statueId": "4190_13",
+   "abilityId": "STAT_4190_13",
+   "abilityName": "ABI_STAT_NAME_4190_13",
+   "params": [
+    {
+     "affectId": "AF_HP1",
+     "giveLimit": 1,
+     "lv1": [0, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+     "affectId": "AF_ALONE_SP_SKILL_RATEADD",
+     "giveLimit": -1,
+     "lv1": [200, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [200, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+     "affectId": "AF_COMBO_GAUGE_RATE",
+     "giveLimit": -1,
+     "lv1": [1000, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [1000, 0, 0, 0, 0, 0, 0, 0]
+    }
+   ],
+   "left": [],
+   "source": {
+    "kind": "research",
+    "source": "v3_kira_release",
+    "page": "https://www.gamer.ne.jp/news/201706010008/",
+    "accessed": "2026-12-01",
+    "published": "2017-06-01"
+   }
+  }
+ ],
+ "minds": [
+  {
+   "mindId": "2017",
+   "abilityId": "MIND_2017",
+   "abilityName": "",
+   "params": [
+    {
+     "affectId": "AF_BARRIER",
+     "giveLimit": 3,
+     "lv1": [0, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+     "affectId": "AF_VCT_DAM_RATESUB",
+     "giveLimit": -1,
+     "lv1": [5000, 0, 0, 0, 0, 0, 0, 0],
+     "lv10": [3000, 0, 0, 0, 0, 0, 0, 0]
+    }
+   ],
+   "left": [],
+   "source": {
+    "kind": "wayback",
+    "source": "Gamerch ジョジョDR攻略Wiki (Wayback Machine)",
+    "page": "https://web.archive.org/web/20241110173914/https://jojodr.gamerch.com/%E2%98%862",
+    "capture": "20241110173914",
+    "accessed": "2026-11-14"
+   }
+  }
+ ],
  "report": {
   "stats": {
-   "statue_every_line_served": 133,
+   "statue_every_line_served": 136,
    "statue_listed": 144,
    "statue_listed_research": 8,
    "statue_listed_wayback": 136,
@@ -4218,20 +4312,25 @@
    "statue_nothing_served": 1
   },
   "lines": {
-   "barrier": 3,
    "gold_flat": 3,
    "gold_rate": 3,
    "no_label": 1,
    "nonint_flat": 1,
-   "ok": 333,
+   "ok": 336,
    "per_stype": 1
   },
   "max": {
    "max": 222,
    "max_rejected": 3,
-   "no_max": 108
+   "no_max": 111
   },
-  "affect_ids": 106,
+  "affect_ids": 109,
+  "statue_lines": {
+   "ok": 3
+  },
+  "mind_lines": {
+   "ok": 2
+  },
   "research_held": []
  }
 }

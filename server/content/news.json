@@ -15,6 +15,31 @@
  },
  "posts": [
   {
+   "id": "build-046",
+   "build": 46,
+   "date": "2026-12-01",
+   "title": "Build 46",
+   "category": "update",
+   "blocks": [
+    {
+     "kind": "paragraph",
+     "text": "• Action battles: DoDoDo mode can now start; each statue adds to the team's DoDoDo stock, and Courage, Fighting Spirit and Tactical each get their own boost."
+    },
+    {
+     "kind": "paragraph",
+     "text": "• Quest Results show your supporter; first clears give a Diamond Coin, and completing all three missions gives the stage's special reward."
+    },
+    {
+     "kind": "paragraph",
+     "text": "• Tactical bosses and some enemies now charge and warn before their special attacks."
+    },
+    {
+     "kind": "paragraph",
+     "text": "• Yoshikage Kira ★5 has his Skill back, with his leader barrier and abilities; Mind skill cool-downs follow the wiki."
+    }
+   ]
+  },
+  {
    "id": "build-045",
    "build": 45,
    "date": "2026-11-22",

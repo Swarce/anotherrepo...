@@ -657,6 +657,16 @@ mod tests {
                 crate::collection::ACTION_ABILITIES_JSON,
                 "leaders",
             ),
+            (
+                "action_abilities",
+                crate::collection::ACTION_ABILITIES_JSON,
+                "statues",
+            ),
+            (
+                "action_abilities",
+                crate::collection::ACTION_ABILITIES_JSON,
+                "minds",
+            ),
             ("statue_traits", crate::collection::STATUE_TRAITS_JSON, ""),
             ("jojo_links", crate::collection::JOJO_LINKS_JSON, "links"),
         ];
@@ -785,6 +795,20 @@ mod tests {
                 "attackers stop in front, not inside"
             );
         }
+        // [連] (atwiki pages/193): Jotaro (Part 5)'s time stop acts again at once (wait 0); the
+        // basic attack and every other skill end the turn (100).
+        let wait = |id: &str| {
+            sk["skillDataList"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["dtSkillId"] == id)
+                .unwrap_or_else(|| panic!("no row for {id}"))["skillWait"]
+                .clone()
+        };
+        assert_eq!(wait("SKILL_532_01"), 0);
+        assert_eq!(wait(crate::collection::BASIC_ATTACK), 100);
+        assert_eq!(wait("SKILL_532_03"), 100);
         let unique: std::collections::HashSet<_> = ids.iter().collect();
         assert_eq!(unique.len(), ids.len(), "skill ids are unique");
         // every other row (skills, SPs, Mind skills) keeps its script cameras
@@ -912,9 +936,64 @@ mod tests {
                     e["enemyStatueInfo"]["dtSkillList"][0]["skillId"],
                     crate::collection::attack_skill(sid).as_str()
                 );
-                assert_eq!(e["AiId"], crate::quests::DT_ENEMY_AI);
+                assert!([
+                    crate::quests::DT_ENEMY_AI,
+                    crate::quests::DT_BOSS_AI,
+                    crate::quests::DT_MOB_SP_AI
+                ]
+                .contains(&e["AiId"].as_str().unwrap()));
             }
         }
+    }
+
+    /// Tactical enemies charge an SP (turn countdown, "!!") when they have an SP row: the boss (first
+    /// enemy of the last area) on boss_interval_5_sp, mobs on zako01_interval_2_sp, the rest on
+    /// zako01_cmn; every table we name is in the client's aipack.
+    #[test]
+    fn dt_enemy_ai_tables_charge_and_exist() {
+        let client: Vec<&str> = include_str!("services/testdata/dt_ai_tables.txt")
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.is_empty())
+            .collect();
+        for t in [
+            crate::quests::DT_ENEMY_AI,
+            crate::quests::DT_BOSS_AI,
+            crate::quests::DT_MOB_SP_AI,
+        ] {
+            assert!(client.contains(&t), "{t} is not an aipack dtbattle table");
+        }
+        let (mut bosses, mut mobs) = (0, 0);
+        for c in crate::quests::chapters()
+            .iter()
+            .filter(|c| c.stage_type == 1)
+        {
+            for st in &c.stages {
+                let areas = crate::quests::area_list(c, st);
+                let n = areas.len();
+                for (i, a) in areas.iter().enumerate() {
+                    for (k, e) in a["areaSettingList"].as_array().unwrap().iter().enumerate() {
+                        let sid = e["enemyStatueInfo"]["statueId"].as_str().unwrap();
+                        let has_sp = e["enemyStatueInfo"]["dtSkillList"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|r| r["skillType"] == 3);
+                        let boss = i + 1 == n && k == 0;
+                        let ai = e["AiId"].as_str().unwrap();
+                        assert!(client.contains(&ai));
+                        let want = match (has_sp, boss) {
+                            (false, _) => crate::quests::DT_ENEMY_AI,
+                            (true, true) => crate::quests::DT_BOSS_AI,
+                            (true, false) => crate::quests::DT_MOB_SP_AI,
+                        };
+                        assert_eq!(ai, want, "{} {sid}", st.stage_id);
+                        bosses += (ai == crate::quests::DT_BOSS_AI) as i32;
+                        mobs += (ai == crate::quests::DT_MOB_SP_AI) as i32;
+                    }
+                }
+            }
+        }
+        assert!(bosses > 0 && mobs > 0);
     }
 
     /// Every camera id the client hard-codes has a set that ends on its own (flagMaintain false),
@@ -1387,9 +1466,10 @@ mod tests {
     }
 
     /// Action-battle affects (docs/research/30-action-battle.md §7): every affectId the action
-    /// leader abilities, the assist "action" params, the JoJo Links and the tactical-to-action map
+    /// leader and statue abilities, the assist "action" params, the JoJo Links and the tactical-to-action map
     /// (ACTION_AFFECT) send has an affect_table row (the client drops unknown ones silently) whose base the action
-    /// battle reads (UpdateActiveAffectParameter cases, BASE_SPSTC_ADD 27, 88), HP-type bases only
+    /// battle reads (UpdateActiveAffectParameter cases, BASE_SPSTC_ADD 27, 88, HP1 58 in
+    /// DealHpDamage 0xf0f7c4, BARRIER 59 in CreateAttackReceiveInfo 0xc9d8f0), HP-type bases only
     /// with a condition known at battle start, a label with English that shows the amount, and a
     /// text rule that shows slot 0, slot 1 per target type and slot 2 for the conditions that use it.
     #[test]
@@ -1407,7 +1487,7 @@ mod tests {
         let consumer = |n: i64| {
             (1..=20).contains(&n)
                 || (23..=27).contains(&n)
-                || (45..=57).contains(&n)
+                || (45..=59).contains(&n)
                 || n == 60
                 || n == 61
                 || (74..=79).contains(&n)
@@ -1416,6 +1496,9 @@ mod tests {
         };
         let mut used: Vec<String> = Vec::new();
         for l in crate::collection::action_leaders().values() {
+            used.extend(l.params.iter().map(|p| p.affect_id.clone()));
+        }
+        for l in crate::collection::action_statue_abilities().values() {
             used.extend(l.params.iter().map(|p| p.affect_id.clone()));
         }
         for d in crate::collection::assist_defs() {
@@ -1511,7 +1594,9 @@ mod tests {
                         "{decimal_Param0}",
                         "{mag_Param0}",
                         "{Param0}",
-                        "{permil_Param0}"
+                        "{permil_Param0}",
+                        // BARRIER / HP1: the charge count (giveLimit)
+                        "{GiveLimit_Param}"
                     ]
                     .iter()
                     .any(|p| en.contains(p)),

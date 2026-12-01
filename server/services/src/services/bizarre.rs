@@ -149,10 +149,12 @@ pub fn bizarre_start(ctx: &Ctx, env: &RequestEnvelope) -> ApiResult {
 /// The battle's `supportUserInfo`: the supporter of the pending battle as a mutual friend (the
 /// tactical battle applies its statue's leader ability), else `{}` (none).
 fn support_info(p: &Profile) -> Value {
-    p.progress
-        .pending
-        .as_ref()
-        .and_then(|b| b.support.as_deref())
+    battle_support(p.progress.pending.as_ref())
+}
+
+/// The `supportUserInfo` of a battle: its supporter as a mutual friend, else `{}`.
+fn battle_support(b: Option<&PendingBattle>) -> Value {
+    b.and_then(|b| b.support.as_deref())
         .and_then(support::Supporter::parse)
         .map(|s| support::battle_support_info(&s, jdr_core::clock::now()))
         .unwrap_or_else(|| json!({}))
@@ -275,8 +277,14 @@ pub fn bizarre_end(ctx: &Ctx, env: &RequestEnvelope) -> ApiResult {
     let event = found.and_then(|(c, _)| quests::event_for_category(c.category));
     let mut settled: Option<crate::services::event::Settlement> = None;
     let mut support_points = 0;
+    // The supporter, read from the battle as it is settled (the result screen's Support portrait;
+    // `support_info` would find nothing once the battle is taken).
+    let mut support_user = json!({});
+    let mut first_reward = Vec::new();
+    let mut star_reward = Vec::new();
     let (p, (paid, team)) = with_profile(ctx, env, |p| {
         let pending = p.progress.pending.take_if(|b| b.stage_id == stage_id);
+        support_user = battle_support(pending.as_ref());
         let supported = pending.as_ref().is_some_and(|b| b.support.is_some());
         let team = pending.as_ref().and_then(|b| {
             p.collection
@@ -287,7 +295,15 @@ pub fn bizarre_end(ctx: &Ctx, env: &RequestEnvelope) -> ApiResult {
         });
         match (won, found, pending.is_some()) {
             (true, Some((c, s)), true) => {
-                p.progress.cleared.insert(stage_id.clone());
+                let first_clear = p.progress.cleared.insert(stage_id.clone());
+                let goals = quests::stage_mission_types(c, s);
+                let all_done = |p: &Profile| {
+                    p.progress
+                        .stars
+                        .get(&stage_id)
+                        .is_some_and(|d| goals.iter().all(|t| d.contains(t)))
+                };
+                let had_all = all_done(p);
                 // The client sends the missions it cleared ("1,2,10"; action stages e.g. "14,7,22");
                 // keep them for the stars.
                 let done = env
@@ -301,6 +317,25 @@ pub fn bizarre_end(ctx: &Ctx, env: &RequestEnvelope) -> ApiResult {
                         .filter_map(|x| x.trim().parse::<i64>().ok())
                         .filter(|t| quests::mission_types(c.stage_type).contains(t)),
                 );
+                // The wiki's rewards, credited once: the first-clear reward on the first win, the
+                // special (three-mission) reward on the win that first completes the three.
+                if first_clear {
+                    first_reward = s.first_clear_rewards();
+                }
+                if !had_all && all_done(p) {
+                    star_reward = s.special_rewards();
+                }
+                for &(id, n) in first_reward.iter().chain(&star_reward) {
+                    let (data_type, data_id) = crate::presents::reward_kind(id);
+                    crate::services::present::apply(
+                        p,
+                        &crate::presents::Gift {
+                            data_type,
+                            data_id,
+                            count: n,
+                        },
+                    );
+                }
                 p.gold += s.gold;
                 p.friend_points += FRIEND_POINTS_PER_CLEAR;
                 if supported {
@@ -375,6 +410,9 @@ pub fn bizarre_end(ctx: &Ctx, env: &RequestEnvelope) -> ApiResult {
             },
             now_point,
             old_result,
+            support_user,
+            first_reward,
+            star_reward,
         },
     )
 }
@@ -394,6 +432,12 @@ pub(crate) struct EndInfo {
     /// `nowEventRankingPoint` and `oldEventRankingResultInfo` (high-score stages; services/event.rs).
     pub now_point: i64,
     pub old_result: Value,
+    /// The battle's supporter as `bizarre_start` sent it (`{}`: none).
+    pub support_user: Value,
+    /// Rewards credited by this battle, as (item id, count): `firstRewardList` (the first-clear
+    /// window) and `starRewardList` (the special-reward window).
+    pub first_reward: Vec<(i64, i64)>,
+    pub star_reward: Vec<(i64, i64)>,
 }
 
 /// `eventResult` of a battle outside an event (never null).
@@ -404,13 +448,26 @@ pub(crate) fn no_event() -> Value {
 /// `BizarreEndResponse`, shared by story, event and labyrinth battles.
 pub(crate) fn end_response(p: &Profile, env: &RequestEnvelope, e: EndInfo) -> ApiResult {
     let empty = || json!({ "itemSetIcon": "", "itemSetNum": 0, "statueList": [], "mindList": [], "itemList": [], "clanObjectList": [] });
+    // BattleResultUIController.SetUI 0xC0DFB8 hands firstRewardList (+0x50) to the first-clear
+    // window and starRewardList (+0x58) to the special-reward window (Setup 0xC0C17C each); a
+    // window shows its set's itemList[0] (ItemIconController.SetItem(itemId, count)) and stays shut
+    // when the set is empty.
+    let set = |items: &[(i64, i64)]| {
+        if items.is_empty() {
+            return empty();
+        }
+        json!({ "itemSetIcon": "", "itemSetNum": items.len(), "statueList": [], "mindList": [],
+                "clanObjectList": [],
+                "itemList": items.iter().map(|&(id, n)| crate::items::reward_item(id, n)).collect::<Vec<_>>() })
+    };
     ok(json!({
         "clearRank": if e.won { 4 } else { 0 },
         "starClearList": env.param.get("starClearList").cloned().unwrap_or(json!("")),
         "userInfo": crate::services::user::user_info(p),
-        "rewardList": empty(), "dropList": empty(), "firstRewardList": empty(), "starRewardList": empty(),
+        "rewardList": empty(), "dropList": empty(),
+        "firstRewardList": set(&e.first_reward), "starRewardList": set(&e.star_reward),
         "newRecordFlg": 0, "teamInfo": e.team, "gold": e.gold, "rankExp": e.rank_exp, "levelExp": e.rank_exp,
-        "mindGashaPoint": e.friend_points, "supportUserInfo": {},
+        "mindGashaPoint": e.friend_points, "supportUserInfo": e.support_user,
         "eventResult": e.event_result,
         "dungeonClearFlag": e.clear, "dungeonGameoverFlag": e.gameover,
         // The result screen's high-score panel reads eventDataList.Count without a null check
@@ -529,6 +586,15 @@ mod tests {
             ctx.accounts.get(&uuid).unwrap().unwrap().friend_points,
             fp0 + paid
         );
+        // The result screen shows the Support portrait from the supporter bizarre_start sent
+        // (UserInfoMini.Valid needs the id), not `{}`.
+        let back = &end["supportUserInfo"];
+        assert_eq!(back["id"], sup["id"]);
+        assert_eq!(back["username"], sup["username"]);
+        assert_eq!(back["statueInfo"], sup["statueInfo"]);
+        assert_eq!(back["followStatus"], 3);
+        assert_eq!(end["clearRank"], 4);
+        assert_complete("Jjs.BizarreEndResponse", &end);
         // Without a pick (or with an id we never handed out) the battle has no support.
         let st = call(
             "/bizarre/bizarre_start",
@@ -536,6 +602,133 @@ mod tests {
         );
         assert_eq!(st["supportUserInfo"], json!({}));
         assert_complete("Jjs.BizarreStartResponse", &st);
+        let end = call(
+            "/bizarre/bizarre_end",
+            json!({"stageId": sid, "result": 1, "starClearList": ""}),
+        );
+        assert_eq!(end["supportUserInfo"], json!({}), "no supporter: none");
+        assert_eq!(end["clearRank"], 0, "a loss");
+    }
+
+    /// The wiki's stage rewards (docs/research/10 §Build 44): a tactical stage's first clear pays
+    /// 1 Diamond (free Diamond Coins, item 10) in firstRewardList, the win that first completes
+    /// the three missions pays the special reward (exact item-label matches only) in
+    /// starRewardList, each once. The action chapter-final Diamond Coin (item id unresolved) and
+    /// unmatched specials are not paid.
+    #[test]
+    fn first_clear_and_special_rewards_are_paid_once() {
+        let dir = std::env::temp_dir().join(format!("jdr-rewards-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ctx = Ctx::new(Settings::new(dir), false);
+        let uuid = ctx.accounts.create(&[]).unwrap().uuid;
+        let call = |path: &str, param: Value| {
+            Value::Object(dispatch(&ctx, path, &env(&uuid, param)).0.unwrap())
+        };
+        let fight = |sid: &str, stars: &str| {
+            call(
+                "/bizarre/bizarre_start",
+                json!({"stageId": sid, "teamNo": 1}),
+            );
+            call(
+                "/bizarre/bizarre_end",
+                json!({"stageId": sid, "result": 0, "starClearList": stars}),
+            )
+        };
+        let shown = |set: &Value| -> Vec<(i64, i64)> {
+            set["itemList"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|i| (i["itemId"].as_i64().unwrap(), i["count"].as_i64().unwrap()))
+                .collect()
+        };
+        let wallet = |item: i64| {
+            let p = ctx.accounts.get(&uuid).unwrap().unwrap();
+            (p.stone_free, p.collection.item_count(item))
+        };
+        let tactical = || {
+            crate::quests::chapters()
+                .iter()
+                .filter(|c| c.stage_type == 1 && c.category == crate::quests::STORY_CATEGORY)
+                .flat_map(|c| c.stages.iter())
+        };
+        // The starting item stock is granted on the first visit: settle it before counting.
+        call("/bizarre/bizarre_list", json!({"category": 1}));
+        let mut matched = tactical().filter(|s| !s.special_rewards().is_empty());
+        assert_eq!(
+            tactical()
+                .filter(|s| !s.special_rewards().is_empty())
+                .count(),
+            67
+        );
+        assert_eq!(
+            tactical()
+                .filter(|s| s.first_clear_rewards() == [(super::quests::DIAMOND_COIN_ITEM, 1)])
+                .count(),
+            170
+        );
+
+        // All three missions on the first clear: both windows, both credited.
+        let s = matched.next().unwrap();
+        let (item, n) = s.special_rewards()[0];
+        assert!(crate::items::find(item).is_some());
+        let (coins0, items0) = wallet(item);
+        let end = fight(&s.stage_id, "1,2,10");
+        assert_eq!(shown(&end["firstRewardList"]), [(10, 1)]);
+        assert_eq!(shown(&end["starRewardList"]), [(item, n)]);
+        assert_eq!(end["firstRewardList"]["itemList"][0]["icon"], "0010");
+        crate::services::shapes::assert_complete("Jjs.BizarreEndResponse", &end);
+        assert_eq!(wallet(item), (coins0 + 1, items0 + n));
+        // A repeat clear pays neither.
+        let end = fight(&s.stage_id, "1,2,10");
+        assert!(shown(&end["firstRewardList"]).is_empty());
+        assert!(shown(&end["starRewardList"]).is_empty());
+        assert_eq!(end["firstRewardList"]["itemSetNum"], 0);
+        assert_eq!(wallet(item), (coins0 + 1, items0 + n));
+
+        // Two missions first: the Diamond only; the win that completes the three: the special.
+        let s = matched.next().unwrap();
+        let (item, n) = s.special_rewards()[0];
+        let (coins0, items0) = wallet(item);
+        let end = fight(&s.stage_id, "1,2");
+        assert_eq!(shown(&end["firstRewardList"]), [(10, 1)]);
+        assert!(shown(&end["starRewardList"]).is_empty());
+        let end = fight(&s.stage_id, "10");
+        assert!(shown(&end["firstRewardList"]).is_empty());
+        assert_eq!(shown(&end["starRewardList"]), [(item, n)]);
+        assert_eq!(wallet(item), (coins0 + 1, items0 + n));
+        let end = fight(&s.stage_id, "1,2,10");
+        assert!(shown(&end["starRewardList"]).is_empty());
+
+        // A tactical stage whose special has no exact label: the Diamond only.
+        let s = tactical()
+            .find(|s| !s.rewards.special.is_empty() && s.special_rewards().is_empty())
+            .unwrap();
+        let end = fight(&s.stage_id, "1,2,10");
+        assert_eq!(shown(&end["firstRewardList"]), [(10, 1)]);
+        assert!(shown(&end["starRewardList"]).is_empty());
+
+        // An action chapter-final stage: its Diamond Coin (two labels, no id) is not paid.
+        let c = crate::quests::chapters()
+            .iter()
+            .find(|c| {
+                c.stage_type == 0
+                    && c.stages
+                        .last()
+                        .is_some_and(|s| !s.rewards.special.is_empty())
+            })
+            .unwrap();
+        let s = c.stages.last().unwrap();
+        assert!(s.special_rewards().is_empty() && s.first_clear_rewards().is_empty());
+        let coins0 = wallet(0).0;
+        let targets: Vec<String> = crate::quests::stage_mission_types(c, s)
+            .iter()
+            .map(|t| t.to_string())
+            .collect();
+        let end = fight(&s.stage_id, &targets.join(","));
+        assert!(shown(&end["firstRewardList"]).is_empty());
+        assert!(shown(&end["starRewardList"]).is_empty());
+        assert_eq!(wallet(0).0, coins0);
     }
 
     #[test]

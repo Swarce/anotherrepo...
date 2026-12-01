@@ -187,8 +187,9 @@ events keep their numbers.
 
 `testdata/client_shapes.json` now covers `BizarreSelectResponse`, `BizarreListResponse`,
 `StageListResponse`, `BizarreEndResponse`, the six raid responses and the event shop replies; the
-tests walk every reply of every event kind. Exempt: `BizarreEndResponse.supportUserInfo` (`{}`, no
-support player: the result screen checks `UserInfoMini.Valid`, a non-empty `id`). Not walked:
+tests walk every reply of every event kind. Exempt: `BizarreEndResponse.supportUserInfo` when it is `{}` (no
+support player: the result screen checks `UserInfoMini.Valid`, a non-empty `id`); with a supporter
+it carries the one `bizarre_start` sent (docs/research/27 §1.2). Not walked:
 `BizarreStartResponse` (its empty "none" objects `supportUserInfo`, `tarotInfo` and
 `mapGimmickInfo` are the story battle's since Build 10; `MapGimmickInfo.IsValid` 0xB8376C tests
 `gimmickId`, the other two are not checked yet), and `bizarre_list.eventInfo` outside events

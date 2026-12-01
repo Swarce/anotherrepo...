@@ -1,6 +1,6 @@
 {
  "asset": "oraoramode_setting",
- "about": "Equivalent to a missing asset: no oraora affect flags, gauge rate 100 for every StatueType, and the rates the client uses when the asset is missing (GameConst cctor).",
+ "about": "Equivalent to a missing asset: no oraora affect flags, gauge rate 100 for every StatueType, and the rates the client uses when the asset is missing (GameConst cctor). statueModeInfoList[].affect is unread in 3.12.0 (OraoraModeSetting.GetOraoraAffect 0xC42B88 has no callers; the per-type effect comes from the client constant EnumUtil.GetOraoraAffectType 0xD129C8), so it stays 0.",
  "sources": [
   {
    "source": "jdr-research",

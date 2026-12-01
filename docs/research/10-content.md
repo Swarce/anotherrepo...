@@ -212,7 +212,9 @@ specialActionText   string        label                                         
 charaTypeId         int           character grouping (same chara, different versions)    L
 tribeTypeList       List<{tribeTypeId: StatueAttributeType}>  Vampire=1..ResistKinetic=24
 statueType          StatueType    None=0, Brave=1, Intelli=2, Tenacity=3, Unity=4, Maverick=5
-oraGauge, standRange int
+oraGauge, standRange int   oraGauge = DoDoDo stock, summed over the team into OraoraGaugeCountMax
+                          (SetupOraoraGauge 0xC13130; 3000 points per stock; 0 = mode never starts) H.
+                          Sent by rarity since Build 46 (docs/research/30 §8)
 modelDataList       List<string> Req  ["<psid>_0_x", "<psid>_1_y"]                      H (ModelName)
 mindCapacity        int           mind cost cap
 useAttr             UseAttribute  None=0, Playable=1, EventOnly=2, EnemyOnly=3          (send 1)
@@ -491,7 +493,8 @@ How the client uses AreaInfo (H unless marked):
   **`area_position_pattern_table` row `patternName == AreaInfo.formation`**
   (`GetPositionPattern` 0xEC1A8C → `AreaPositionPatternTable.GetParametor` 0xC91BC4). A missing row
   gives an empty PatternData. `AiId`/`enemySkillTable` name the `aipack/ai/dtbattle/*.asset` tables
-  (146 names, M).
+  (146 names, M; listed in `server/services/src/services/testdata/dt_ai_tables.txt`). Enemy table
+  choice (omen tables for the boss and SP-capable mobs): docs/research/11 §3.
 - Map ids in the files: 113, of which 109 are complete for Battle and 102 for DT (E-content-ids.json `maps`).
 
 ### 3.6 bizarre_end
@@ -552,7 +555,7 @@ asset must exist (D/09 §5, H).
   dayNight:0, startWipe:1, endWipe:1, clearWaveNum:1, waveList:[{areaId:"area_st_01_01_01", waveNum:1, type:"WAVE_A", pivot:"01",
   enemyStatueInfo:{statueId:"…", level, hp, atk, def, modelDataList:[…], skillList:[…], useAttr:3}, AIId:2, dropList:[]}]}]`.
   The map choice and the type/pivot naming are L/M.
-- bizarre_end → `{clearRank:4, starClearList:<echo>, userInfo, rewardList:{}, dropList:{}, firstRewardList:{}, starRewardList:{},
+- bizarre_end → `{clearRank:4, starClearList:<echo>, userInfo, rewardList:{}, dropList:{}, firstRewardList:{}, starRewardList:{},  (from the v3 audit fix the two reward sets carry the wiki rewards, §3.9 Build 44, and supportUserInfo the battle's supporter)
   teamInfo:<same team, exp added>, gold:0, rankExp:10, levelExp:10}`, plus record the clear for the next bizarre_list.
 - Master data: rows for every skillId/abilityId used, statue_setting rows (battle uses
   `pvpAiId`/`pvpAiAutoBattleAiId` for player auto-AI, `BattleSceneUtil.CreateUnit` 0xC11AE4/0xC11B20,
@@ -584,7 +587,7 @@ stage's `source`, or an `also` entry with the `fields` it gives).
 - **Tactical rewards** (atwiki ストーリークエスト): atwiki 第N章 = CHAPTER_DT_ST_4NN by number,
   used only where the stage counts agree (38 chapters, 170 stages): first clear Diamonds (no
   quantity) and one special reward per stage (`nameJp` as written; `itemId` only for an exact
-  ITEM_<id>_NAME label match, 67 of 170). Not served yet. Held in the chapter's `wiki`: the
+  ITEM_<id>_NAME label match, 67 of 170). Served from the v3 audit fix (below).  Held in the chapter's `wiki`: the
   prologue and chapters 1-4 (the 2018-09-28 maintenance cut their stages, Bahamut snA=726; our
   files list the stages from before the cut) and 7, 21, 33, 43 (counts swapped 3/5, unexplained).
   Atwiki chapters 47-48 have no id in the client.
@@ -609,6 +612,20 @@ is read; all read 2026-11-22, cited per row):
   stages of chapters 7-40; derived, medium) fills the quantity of the 170 tactical stages' ダイヤ.
 - **Chapter 28's release** (1.8.0, 2018-01-29, official notice): in CHAPTER_ST_27's `wiki`, with the
   N-1 mapping noted (the client's own label reads 第２７章).
+- **Served (v3 audit fix P7)**: `bizarre_end` credits and reports these once.
+  `BattleResultUIController.SetUI` 0xC0DFB8 passes `firstRewardList` (+0x50) to the first-clear
+  window and `starRewardList` (+0x58) to the special-reward window; each `Setup` 0xC0C17C shows its
+  set's `itemList[0]` (`ItemIconController.SetItem(itemId, count)`), and the stage window's
+  special reward is `reward3StarsItemSet[0]` (docs/research/11 §3), so:
+  - the first win of a tactical stage pays 1 Diamond as free Diamond Coins (item 10: no ITEM label
+    reads ダイヤ; item 10 is what PayType Free counts as `stoneNum + stoneNumFree`, docs/research/15)
+    in `firstRewardList`;
+  - the win that first completes the stage's three missions pays the special reward in
+    `starRewardList`, only for the 67 with an exact `itemId`;
+  - not paid: the 103 specials without an exact label and the action chapter-final Diamond Coin
+    (`itemId` null: ITEM_0000 and ITEM_0010 both read ダイヤモンドコイン, and which one the result
+    screen shows is not confirmed). Enemy and chest drops, `rewardList` and `dropList` stay empty;
+    `clearRank` stays 4 on a win (no grade rule is sourced).
 - **Not in the JSON**: AP came back every 5 minutes and every 3 from 3.3.0 (2018-12; Reddit, medium):
   our `apOneRecoveryTime` is already 180 s. Quests cost no AP up to rank 30 (1.8.0 notice; the 2019
   screen still shows 'Rank 30までAP無限'): AP is never charged offline. The tactical chapters'

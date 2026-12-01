@@ -2,6 +2,36 @@
 
 Newest build first. Nothing here is "fixed" or "working on device" until a device log shows it.
 
+## Build 46 — battle checks from research pack v3 (branch `wip/b46`)
+
+### What I sent
+- Research pack revision 3 (private, `local/wiki-raw/research-2026-11-15-v3`): 40 proposed battle
+  checks and 20 presentation states. All were audited against our server and the client and
+  verified: 43 match, 16 differed, 2 need a device.
+
+### What changed
+- **DoDoDo reachable in action battles:** `oraGauge` per rarity (★3 1, ★4 2, ★6 3 from action-era
+  status frames; ★5 3 and ★1/★2 1 are jdr-default); it was 0, so the mode never started. The
+  per-type effects are the client's constant (docs/research/30 §8).
+- **Quest Results:** the supporter in `supportUserInfo`; first clears pay 1 Diamond (item 10) per
+  tactical stage; the 67 matched special rewards go in `starRewardList` on the first win with all
+  three missions.
+- **Kira 4190_13:** Skill slot SKILL_419_05; leader barrier, HP1 and last-survivor SP affect rows.
+- **Tactical omens:** enemies with an SP row get `boss_interval_5_sp` (last area's first enemy) or
+  `zako01_interval_2_sp`; SKILL_532_01 acts again (skillWait 0).
+- **Minds:** 2017's damage-taken penalty and barrier; Mind skill cool-downs from Gamerch.
+- Build number 46, server marker `JDR_EMBEDDED_SERVER_b046`.
+
+### Open
+- Team intro camera at action stage start (values unsourced; owner decision); story talk ids
+  (research first); Unity/Solitary DoDoDo team effects (no source).
+
+### Device checklist
+- [ ] Action stage: the DoDoDo stock shows 1-3 per statue summed, the gauge fills and DoDoDo starts
+- [ ] Quest Results: supporter shown; first clear gives a Diamond Coin
+- [ ] Tactical boss: countdown then !! special; 5320_04 acts again after its time stop
+- [ ] Kira ★5's Skill button in action battles
+
 ## Build 45 — the Notices page fills its box (branch `wip/b45`)
 
 ### What I showed

@@ -56,6 +56,17 @@ files, M = inferred. Code: `server/services/src/quests.rs` (`area_list`, `has_ac
 - `skill_data_table` rows take those roles (skill type 2; SP and finisher type 3, button 4), with
   the wiki's cool-downs and uses (skill 5 s, SP 3 s with 3 uses, finisher 10 s with 2 uses where
   it gives none).
+- **Units and uses (v3 audit, H).** `coolDownTime` is whole seconds: `SetSkillInfo` 0xF18838
+  converts `SkillInfo.get_CoolDown` to float seconds with no scale (`scvtf` at 0xF18A08/0xF18A28).
+  `limitCount` is checked only for SkillSlotType 4-6 (Special1, Special2, MindSpecial):
+  `CanUseSkill` 0xF19914 calls `IsLeftSkillUsableCount` 0xF197A4 only when
+  `EnumUtil.IsSpecialSkill` 0xD043A8 (`sub w8,w0,#4; cmp w8,#3`) is true; the timer runs on its
+  own. A skill row's uses are never read.
+- **Skill Minds (Build 46).** A skill Mind's row (MindSpecial, slot 6) takes the Gamerch Mind list's
+  クールタイム (local/wiki-raw/gamerch/minds.json `skill_cooldown`, ☆4 list Wayback 20241110180500)
+  through `build_skill_table.py`: SKILL_419_08 『シアーハートアタック』 10 → 20, SKILL_101_10 10 → 20,
+  19 rows in all. A statue page's printed cool-down still wins; uses (2) and rates (100/150) stay
+  jdr-default.
 
 ## 4. Which skill fills each slot (wiki H, policy M)
 
@@ -134,6 +145,16 @@ Action Battle flags are read, the tactical cool-downs go to `dt_cool_turns.json`
 - No action-era kit is new: the Reddit kits are tactical (2019-10), and no b44 source gives the
   remaining ~104 kits or the 18 held finishers.
 
+v3 audit (2026-12-01; `--research-kit local/wiki-raw/research-v3/action_skills/results.jsonl`, one
+record): **4190_13** (★5 Solitary Kira) had no skill (the Gamerch page lists only the SP and
+finisher), so `skillList[1]` was `{}` and it had no Skill button. The publisher announcement
+(v3_kira_release, gamer.ne.jp, 2017-06-01, high) names its skill 『キラークイーンッ』！！: a strict
+match to `SKILL_NAME_419_05`, whose `SKILL_TEXT_419_05` gives the same mark-and-detonate mechanic
+(419_35 has the same text but sits in the 31–40 Kawajiri block; §4's rule takes 419_05). The slot
+carries `"from": "v3_kira_release"` and the announcement is listed as `also`; the cool-down and uses
+stay skill_data_table's jdr-default 5 / 0 (no source prints them). The announcement also confirms
+the SP name 野郎ォ―――ッ！！ (419_09); the finisher name has only the Gamerch source.
+
 ## 5. The SP cinematic (H)
 
 - The statue's own action set starts it: its `SKILL_<entry>` FSM runs `DoChangeBattleSceneMode`
@@ -174,6 +195,14 @@ Action Battle flags are read, the tactical cool-downs go to `dt_cool_turns.json`
 - The callable support and Mind Links in action battles (JoJo Links: §7, Build 41). Star
   missions are served since Build 42 (7/8/20, docs/research/11 §4); not yet seen on a device.
 - Waves beyond the first group of each area; respawning and trigger groups.
+- Action drops: `WaveInfo.dropList` is `[]`, so the HUD chest counter stays at ×0 (2017 footage
+  shows ×1). The counter reads `BattleManager.get_getDropItemInfo` 0xC00C78, filled only by
+  `AddDropItem` 0xBFED60 from `BaseSpawn.BattleEventCallback` (per-spawn drop on death). No source
+  gives the drop contents (v3 audit, held).
+- Graphics slider: `effectReductionParam` is empty, so no effect is reduced at any level
+  (`EffectManager.checkReduction` 0x1039200; docs/research/12 §1, held).
+- Policy, optional: the server does not yet refuse a team whose statue has `actionMode.usable`
+  false in an action stage (§4a).
 - Script cameras: since Build 42 every id the action sets request has a set (62 were missing and
   left the camera frozen; docs/research/31 §10). Our shots stay near the follow camera; the
   client's own shots for these ids are unknown.
@@ -197,8 +226,18 @@ Read in the 3.12.0 client (H unless marked). Code: `collection.rs` (`action_lead
   `*_RATECON` is `fixed + RoundToInt(permil × 0.001 × base)`. p1 = target tribe (`ATRBT`) or
   StatueType (`STYPE`); p2 = seconds × 10 (DEFEAT, ASSIST_USE), the HP threshold per mille
   (OVER/UNDER_HP) or the holder tribe (ATRBT). The bases with a consumer: 1–20, 23–26, 27,
-  45–57, 60, 61, 74–79, 81, 88–91. CONVERT 68–73, BARRIER 59 and gold / EXP 29–33 take the
-  default case (no effect).
+  45–57, 60, 61, 74–79, 81, 88–91. CONVERT 68–73 and gold / EXP 29–33 take the default case (no
+  effect). **HP1 58 and BARRIER 59 are consumed outside that switch** (correction, v3 audit
+  2026-12-01; an earlier note listed BARRIER as having no consumer):
+  - BARRIER: `AttackReceiver.CreateAttackReceiveInfo` 0xC9D4DC calls `HasBaseAffect(0x3b)` at
+    0xc9d8f0; with damage ≥ 0 it calls `ReduceBaseAffectUsableCount(0x3b, false, 1)` at 0xc9d950
+    and zeroes the damage (0xc9d954). A flag in w27 (0xc9d8a8, not traced) skips the block.
+  - HP1: `CharacterStatus.DealHpDamage` 0xF0F744: on HP ≤ 0, `HasBaseAffect(0x3a)` 0xf0f7c4,
+    `ReduceBaseAffectUsableCount(0x3a)` 0xf0f804, then HP = Max(1, hp) 0xf0f814.
+  - The charge count is the param's `giveLimit`: `ApplyAbilityAffect` 0xF17470 passes it as
+    AddAffect's usableCount (0xf177b8 → 0xf17810). Neither path reads a param, so the slots are 0
+    (M). `action_vocab.py` maps 「N回だけ、ダメージを受けなくなる」 to `AF_BARRIER` and
+    「…1度だけHP1でくいしばる」 to `AF_HP1` (unit `limit`: giveLimit N).
 
   | Wiki | p0 |
   |---|---|
@@ -243,12 +282,25 @@ What we send:
   (136 Wayback dump, 6 live Gamerch pages), 328 lines, 131 statues with every line served. Lv10 =
   the wiki MAX when plausible (220 lines), else Lv1; a bare `(v)` after the value is read as the
   MAX (3 lines, M). `ACTION_LEADER_LEVEL` = 1 (the wiki's Lv1 values; raising it is an owner
-  decision). Held: gold/EXP (1010_01/02/03, 4110_01/02/13), BARRIER (4190_13, 3321_03, 3100_12),
-  DoDoDo-mode DoDoDo charge (2111_03, no label), PER_STYPE (3000_13, not traced), 4150_03
+  decision). Held: gold/EXP (1010_01/02/03, 4110_01/02/13), DoDoDo-mode DoDoDo charge (2111_03, no label), PER_STYPE (3000_13, not traced), 4150_03
   "ATK+37.8" (not an integer). 4110_01 sends `{}`. Build 43: 144 statues, 333 lines (133 with
   every line served): 3041_03 and 4000_23 leave `RESEARCH_HELD` (research-b43/assists re-read their
   live pages; the higher-confidence record wins), and their Gamerch traits now count for
-  `statue_traits.json` too (same sets as ShoutWiki's).
+  `statue_traits.json` too (same sets as ShoutWiki's). v3 audit (2026-12-01): BARRIER is served
+  (`AF_BARRIER`, giveLimit 1) for 4190_13, 3321_03 and 3100_12 (their lines read 「1回だけ」 /
+  「一回だけ」), so 336 lines, 136 statues with every line served. Open: the leader goes to all three
+  members (each gets one charge; whether the original was per member is unknown) and the order
+  when several hits land in one frame.
+- **Statue ability** (`abilityList`, `action_abilities.json` "statues", v3 audit 2026-12-01):
+  `CharacterStatus.SetStatueInfo` 0xF17DC4 calls `ApplyStatueAbilityAffect` 0xF17370 (call at
+  0xf17f84), which applies every valid `BaseStatueInfo.abilityList` entry (+0xb8) with source 2,
+  the same inline form as the leader. `statue_info` sends `[{abilityId STAT_<sid>, abilityLevel 1,
+  abilityName ABI_STAT_NAME_<sid>, abilityParamList, isInit true}]` for a statue with a row, else
+  `[]`. Only rows from `--statue-research` files are built: 4190_13 平穏への渇望 from the
+  publisher announcement (v3_kira_release, gamer.ne.jp 2017-06-01; the Gamerch live page agrees,
+  medium): `AF_HP1` giveLimit 1, `AF_ALONE_SP_SKILL_RATEADD` 200, `AF_COMBO_GAUGE_RATE` 1000
+  (Lv1 = Lv10, no MAX printed). The streak formula stays client-side and unknown. The other
+  statues' Gamerch `statue_ability` records (research-b33) are not built yet.
 - **Assist** (`assist_abilities.json` "action", 104 statues; Build 43: 105 with 3180_62): the cited record's lines (JP via
   the parser, ShoutWiki `{stat, value}` through an English table), else the inline tactical row;
   `DTAF_DMG_RATEADD` and the other tactical-only affects become their `AF_*` twins. The card name
@@ -283,3 +335,69 @@ What we send:
   taken).
 - Not verified on a device: inline `isInit` cards, the leader window, the trait screens, the link
   window.
+
+## 8. DoDoDo (Build 46)
+
+- **Stock (H mechanism).** BattleSceneUtil.SetupOraoraGauge 0xC13130 (from BizarreQuest and
+  VSData InitSetup) sums `StatueInfo.oraGauge` (+0x54) over the team into
+  `OraoraGaugeCountMax`. The gauge holds 3000 points per stock (OraoraModeManager cctor
+  0xC42674), the mode can start at one full stock (get_ModeReadyForBegin 0xC40E48) and burns
+  2000 points a second (CheckOraoraModeEnd 0xC420B0). Until Build 46 we sent `oraGauge` 0, so the
+  maximum was 0 and DoDoDo could never start.
+- **Values (medium-high).** `collection.rs::ora_gauge` sends ★3 1, ★4 2, ★6 3: the Lv1
+  ドドドストック of action-era status screens (local/wiki-raw/research-b33/camera-pack/review:
+  aiwo3bpuJj8.md l.204-212, XdsYYHonCbc.md l.176-182 team sum 3 = ★4 2 + ★3 1, 9ENmP-nor4Q.md,
+  mRvY0MOZ1JM.md l.437). ★5 has no Lv1 read; the only one is 3 on ★5+1 Josuke at Lv65
+  (pKz0uNxNKC4.md), so ★5 sends 3 (jdr-default); ★1 and ★2 (none in the catalogue) send 1
+  (jdr-default). Never 0. Growth-tree stock squares are not built (no sourced values).
+- **Per-type effects (H).** The effect bits come from the client constant
+  EnumUtil.GetOraoraAffectType 0xD129C8 (table 0x223DC60, called from
+  CharacterObject.BattleEventCallback 0xF0B89C): Brave/Courage 99 (speed, damage taken down,
+  armour), Intelli/Tactical 12 (Skill/SP cool-downs charged, no SP cost), Tenacity/Fighting
+  Spirit 17 (speed, damage dealt up), Unity 128, Maverick 259. This matches the pack's Action
+  1.0.0 description (v3_appliv). `oraoramode_setting.statueModeInfoList[].affect` is unread
+  (GetOraoraAffect 0xC42B88 has no callers), so the audit's proposed 97/12/17 there would change
+  nothing and is not sent. Magnitudes are the GameConst fallbacks already served (docs/research/12
+  §1).
+- **Held.** `teamUniteInfo` (BattleModeSetting +0x20) and `teamSacrificeInfo` (+0x28: braveAddDEFRate
+  0x10 ... hpReduceRate 0x2C, read by AffectStatus.UpdateOraoraAffect 0x2068304) are zero-filled:
+  Unity and Solitary DoDoDo give no team boost and drain no HP until footage or an owner decision
+  gives the rates.
+- Not verified on a device: the stock display (1/2/3, summed over the team), the gauge filling
+  and the per-type effects.
+
+## 9. Build 46: v3 research-pack audit fixes (summary)
+
+The owner's research pack v3 (2026-11-15) was checked against the server row by row; each fix
+cites its source in the content file or doc named. P1-P12 of the fix plan:
+
+- **P1 DoDoDo reachable** (§8): `oraGauge` by rarity (★3 1, ★4 2, ★6 3; ★5 3 and ★1/★2 1 are
+  jdr-default). The per-type effects are the client constant; `statueModeInfoList[].affect` stays 0.
+- **P2 supporter on the result screen**: `bizarre_end` sends the battle's supporter in
+  `supportUserInfo` (docs/research/27).
+- **P3 Kira ★5 4190_13**: the empty Skill slot gets 『キラークイーンッ』！！ (§4a, action_skills.json).
+- **P4 tactical omens**: bosses and SP-capable mobs get charging AI tables (docs/research/11 §3;
+  the table split is jdr-default).
+- **P5 statue abilities and the Kira barrier** (§7): `StatueInfo.abilityList` is served, and the
+  BARRIER (59) and HP1 (58) charges go to giveLimit.
+- **P6 [連] time stop**: SKILL_532_01 sends `skillWait` 0 (docs/research/11 §5).
+- **P7 first-clear and special rewards**: credited and reported once (docs/research/10 §3.9).
+- **P9 Mind 2017** (docs/research/16): the only Mind with an action `abilityInfo`:
+  受けるダメージ+500.0% (MAX +300.0%) as `AF_VCT_DAM_RATESUB` +5000/+3000 and the 3回だけ barrier
+  as `AF_BARRIER` giveLimit 3. Open: 5× or 6× damage taken.
+- **P10 Mind cool-downs** (§3): skill-Mind rows take the Gamerch クールタイム (SKILL_419_08 and
+  SKILL_101_10 10 → 20, 19 rows); uses and rates stay jdr-default.
+- **P12 docs**: coolDownTime units and the slot 4-6 uses check (§3); held: teamUniteInfo /
+  teamSacrificeInfo (§8), action `dropList` (chest counter ×0) and `effectReductionParam` (§6,
+  docs/research/12 §1); docs/research/14 Reversal rows corrected (4 turns, ×3, cool turns halved).
+  Optional policy, not done: refuse `actionMode.usable` false statues in action stages (§6).
+
+Still open:
+- **P8 team intro camera**: an owner decision. The mechanism is read (a `startCamera` in 1-6 or
+  11-14 on area 1; `GameConst.GetCameraSetData` 0xDB60C8), but the set choice and every shot value
+  are unsourced, so nothing is sent until the owner accepts jdr-default values (docs/research/31).
+- **P11 story talk and event ids**: research first. `startTalkId`, `endTalkId`, `areaEventId` and
+  `endEventId` stay empty until a stage-to-script map is derived from the r_ev_* scripts and the id
+  format `OnScriptRun` expects is confirmed (docs/research/10).
+- Device checks: see the audit's list (DoDoDo stock and effects, supporter portrait, Kira mark and
+  detonate, omens, barrier per member or team, time stop, Mind 2017 '+500.0%' text and damage).

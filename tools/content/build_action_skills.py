@@ -139,7 +139,8 @@ def site(r):
     h = host(r)
     return ("Diamond Records Wiki (ShoutWiki)" if "shoutwiki" in h else
             "Bandai Namco press release (4Gamer.net)" if "4gamer" in h else
-            "player blog (Ameba), in-game screenshots" if "ameblo" in h else "Gamerch ジョジョDR攻略Wiki (live)")
+            "player blog (Ameba), in-game screenshots" if "ameblo" in h else
+            "publisher announcement (gamer.ne.jp)" if "gamer.ne.jp" in h else "Gamerch ジョジョDR攻略Wiki (live)")
 
 
 def numbers(r):
@@ -272,7 +273,8 @@ for s in statues:
         if nn:
             stats["fuzzy"] += method.startswith("fuzzy")
             matched.append(nn)
-            rec[slot] = {"id": f"SKILL_{p}_{nn}", **nums}
+            # A record that names its source id (the v3 pack's "v3_kira_release") keeps it as "from".
+            rec[slot] = {"id": f"SKILL_{p}_{nn}", **nums, **({"from": r["sourceId"]} if r.get("sourceId") else {})}
             if nrec is not None and nrec is not r:
                 method += f", cool-down/uses from {site(nrec)}"
             how[slot] = method
@@ -298,13 +300,26 @@ for s in statues:
                 rec[x], how[x] = None, f"none (the jdr-default pick {rec[x]['id']} is a wiki slot's)"
     if used and not kit:
         stats["wiki"] += 1
+        # A slot a non-Gamerch kit record fills (the v3 pack's publisher announcement for 4190_13's
+        # skill) names its source in the slot's note and in "also"; the page and dates stay Gamerch's.
+        gused = [(slot, r) for slot, r in used if site(r).startswith("Gamerch")] or used
+        for slot, r in used:
+            if (slot, r) not in gused:
+                how[slot] += f" ({site(r)})"
         notes = "; ".join(f"{k}: {v}" for k, v in how.items())
-        dates = sorted({r.get("accessed") or "" for _, r in used})
-        later = "".join(f"; the {slot} block read again {r['accessed']}" for slot, r in used
+        dates = sorted({r.get("accessed") or "" for _, r in gused})
+        later = "".join(f"; the {slot} block read again {r['accessed']}" for slot, r in gused
                         if len(dates) > 1 and r.get("accessed") == dates[-1])
-        src = {"source": "Gamerch ジョジョDR攻略Wiki (live)", "page": used[0][1]["url"], "accessed": dates[-1],
+        src = {"source": "Gamerch ジョジョDR攻略Wiki (live)", "page": gused[0][1]["url"], "accessed": dates[-1],
                "note": f"skill names matched to the game's SKILL_NAME labels ({notes}); cool-downs and uses as "
                        f"printed (action era){later}"}
+        also = []
+        for slot, r in used:
+            if (slot, r) not in gused and r["url"] not in [x["page"] for x in also]:
+                also.append({"source": site(r), "page": r["url"], "accessed": r["accessed"],
+                             **({"published": r["published"]} if r.get("published") else {})})
+        if also:
+            src["also"] = also
     elif used:
         stats["wiki"] += 1
         stats["kit"] += 1

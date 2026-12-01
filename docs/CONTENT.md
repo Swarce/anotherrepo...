@@ -27,7 +27,7 @@ community wikis (each record cites its page) or are marked `jdr-default`.
      `build_quests.py --research` also reads the stages_story records of research-b33 and
      research-b43 (high/medium only; command in its docstring): AP and recommended level for
      CHAPTER_ST_23..28, star missions (`missions`), the tactical first-clear and special rewards
-     (`rewards`, data only) and chapter-level facts (`wiki`, not served); each value names its
+     (`rewards`; the tactical ones are paid by `bizarre_end`, docs/research/10 §3.9) and chapter-level facts (`wiki`, not served); each value names its
      page, capture and access date in the stage's `source` or `also` (docs/research/10 §3.9).
      From Build 44 it also takes the four research-b44 family files (topic `stages_story` only;
      see "Research collections");
@@ -66,9 +66,12 @@ community wikis (each record cites its page) or are marked `jdr-default`.
    player's files; entry numbers only). Then `tools/content/build_action_skills.py` (research
    `research-b33/action` and `research-b34/action`, from Build 43 also `--research-kit
    research-b43/action_skills`, from Build 44 also `--research-kit` once per research-b44 family
-   file) → `server/content/action_skills.json`, and `build_skill_table.py` → `skill_data_table`.
+   file) → `server/content/action_skills.json`, and `build_skill_table.py` → `skill_data_table`
+   (from Build 46 it also reads `--minds local/wiki-raw/gamerch/minds.json` and `--mind-skills
+   server/content/mind_skills.json`, both defaults: skill-Mind cool-downs, docs/research/16).
    Tactical cool turns: `build_dt_cool_turns.py` (research-b33/tactical, from Build 44 also
-   `--research-b44` once per family file) → `server/content/dt_cool_turns.json`. The commands are
+   `--research-b44` once per family file) → `server/content/dt_cool_turns.json` (a skill tagged
+   [連] gets `extraAction`, sent as `skillWait` 0). The commands are
    in the scripts' docstrings.
    Wiki names match the game's `SKILL_NAME_<p>_<NN>` labels strictly or, failing that, by a strict
    fuzzy rule. Statues without wiki names use their tactical skills, never in the skill or SP slot
@@ -77,11 +80,25 @@ community wikis (each record cites its page) or are marked `jdr-default`.
    names for 34 more statues, ShoutWiki cool-downs/uses (its English names are not matched), 10
    held finishers resolved, and `"actionMode": {"usable": false}` (with its page) for the 10
    statues the wiki says cannot play the action battle; a kit slot the wikis leave out keeps the
-   jdr-default pick, marked `"from": "jdr-default"`.
+   jdr-default pick, marked `"from": "jdr-default"`. v3 audit (2026-12-01): one more
+   `--research-kit local/wiki-raw/research-v3/action_skills/results.jsonl` (last), holding one
+   record (local, not committed; reproduce it if lost): `{topic "action.skills", statueId
+   "4190_13", field "skill", value {name "『キラークイーンッ』！！"}, url
+   "https://www.gamer.ne.jp/news/201706010008/", published "2017-06-01", sourceId
+   "v3_kira_release", accessed "2026-12-01", confidence "high"}`. A record's `sourceId` becomes the
+   slot's `"from"`; a non-Gamerch page in a Gamerch-sourced statue is listed as `also`.
 
 9. Action-battle leader and assist abilities, statue traits (Build 41, docs/research/30 §7): after
    the leader builder, `tools/content/build_action_abilities.py` → `server/content/action_abilities.json`
-   (StatueInfo.leaderAbilityInfo, inline) and the `AF_*` rows of `affect_table` /
+   (StatueInfo.leaderAbilityInfo, inline; from the v3 audit also the "statues" section,
+   StatueInfo.abilityList, from `--statue-research local/wiki-raw/research-v3/action_abilities/results.jsonl`:
+   one local record `{topic "abilities", statueId "4190_13", field "statue_ability", value {name
+   "平穏への渇望", effects ["再起不能のダメージを受けた時、1度だけHP1でくいしばる", "チーム内のメンバーが一人になった時、SPスキルの性能+20.0%",
+   "連続撃破数がつながりやすくなる:補正値+100%"]}, url "https://www.gamer.ne.jp/news/201706010008/",
+   published "2017-06-01", sourceId "v3_kira_release", accessed "2026-12-01", confidence "high"}`)
+   and, from Build 46, the "minds" section (`--minds local/wiki-raw/gamerch/minds.json`:
+   MindInfo.abilityInfo for the single-Mind exceptions in `MIND_EXCEPTIONS`, only 2017;
+   docs/research/16) and the `AF_*` rows of `affect_table` /
    `affect_text_rule_table`; then `build_assist_abilities.py` (step 6) adds the assist `"action"`
    params; then `build_statue_traits.py` → `server/content/statue_traits.json` (tribeTypeList);
    then `build_jojo_links.py` → `server/content/jojo_links.json` (TeamInfo.jojoLinkList, computed
@@ -245,15 +262,17 @@ shot, 315–320 its front-on variant. Ids and numbers only; nothing from other b
 | Story chapters/stages/areas | player's files | 82 chapters (29 action, 53 tactical), 370 stages |
 | Stage AP, rank EXP, gold, recommended level | Gamerch (Wayback snapshot, chapters 1–23 matched by title); Build 43: the stages_story research (Gamerch 第24章 live page, corroborated by the atwiki EXP table, for CHAPTER_ST_23; the atwiki row 旧モードストーリー 23章以降 for CHAPTER_ST_24..28) | 116 of 370 stages (86 + 30 with AP and recommended level only; gold blank on the wiki for 39 of the 86, so default); enemies default (the wiki shows them as images); the recommended level is used as the enemy level; the chapter-level EXP maximum (5000) of ST_24..28 and one unstated DT_ST_438 stage's numbers are recorded, not applied |
 | Story star missions (`missions`) | Gamerch 特別報酬条件, JoJo Wiki, the Bahamut forum (Build 43) | 116 of 130 action story stages; the others send the default three (see "Action-stage star missions") |
-| Tactical stage rewards (`rewards`) | atwiki ストーリークエスト (Build 43; 第N章 = CHAPTER_DT_ST_4NN where the stage counts agree); Build 44: the Diamond quantity derived from a Bahamut player's report | 170 stages in 38 chapters: first clear 1 Diamond (Build 44, medium) and one special reward each (67 matched to an item id by the game's own label); data only, not served. Prologue to chapter 4, 7, 21, 33 and 43 held (stage counts differ) |
-| Action story last-stage rewards (`rewards.special`) | the official beginner guide (jdr.channel.or.jp, Wayback capture 2018-02-12; Build 44) | 1 Diamond Coin on the last stage of 24 chapters (all from 第2章 but the four with a stage-count conflict, noted in their `wiki`); data only, not served |
+| Tactical stage rewards (`rewards`) | atwiki ストーリークエスト (Build 43; 第N章 = CHAPTER_DT_ST_4NN where the stage counts agree); Build 44: the Diamond quantity derived from a Bahamut player's report | 170 stages in 38 chapters: first clear 1 Diamond (Build 44, medium) and one special reward each (67 matched to an item id by the game's own label). Served once by `bizarre_end` (v3 audit P7): the Diamond (free Diamond Coins, item 10) in `firstRewardList` on the first win, the 67 matched specials in `starRewardList` on the win that first completes the three missions; unmatched specials not paid. Prologue to chapter 4, 7, 21, 33 and 43 held (stage counts differ) |
+| Action story last-stage rewards (`rewards.special`) | the official beginner guide (jdr.channel.or.jp, Wayback capture 2018-02-12; Build 44) | 1 Diamond Coin on the last stage of 24 chapters (all from 第2章 but the four with a stage-count conflict, noted in their `wiki`); data only, not paid while its item id is unresolved (ITEM_0000 and ITEM_0010 both read ダイヤモンドコイン) |
 | Player rank: EXP per rank, AP max | Gamerch user-rank page | ranks 1–99 |
 | Minds: rarity, cost, flat stats | Gamerch (name; from Build 41 also a loose key without punctuation for 17 Minds) | 434 owned; 396 have no cost on the wiki and take the cost every Mind of their rarity has there (★1 3, ★2 5, ★3 8, ★4 12; Build 33) |
 | Mind Lv10 flat stats (`lv10`) | Gamerch MAX values; for 9 Minds the wiki leaves blank, the Diamond Records Preservation (PC) data (original-game screenshots at Lv10, an archived translation; cited per row) | 156 Minds (Build 41); the client does not read Mind hp/atk/def (docs/research/16 §9) |
 | Assist-ability conditions | ShoutWiki requirement icons (statue pages and 3 Old Mode templates), the research passes (ShoutWiki and Gamerch statue pages, incl. the live Gamerch pages; Build 43 research-b43/assists) | 179 statues (Build 44: +4220_72 from in-game assist screens; Build 43: +3180_62, 4030_04, 4170_16; 175 in Build 41, 116 in Build 33); the others always active; 2 held (3230_62, 4090_72; docs/research/19 §5.3) |
 | Tactical leader abilities (`DT_LEAD_*`) | Gamerch leader numbers (Wayback dump; from Build 41 also live pages via the research pass); Build 43: ShoutWiki's Reversal-era MAX Lv. values where no Gamerch page exists (Lv1 = Lv10 = MAX); Build 44: a Reddit translator's 2019 retrospective (MAX values, medium) | 102 statues (Build 41: +1020_03, 1080_02, 1100_13, 3001_03; Build 43: +3041_03, 4000_23 released, +4031_18, 5030_04, 5080_04, 5150_04 from ShoutWiki; Build 44: +5010_14, 5050_04, 5100_14, 5140_04 from Reddit) |
-| Action leader abilities (`LEAD_*`, inline) | the same Gamerch leader numbers, all action-era lines (docs/research/30 §7) | 144 statues, 333 lines (133 with every line served; Build 43: +3041_03, 4000_23); gold/EXP, barrier and untraced lines held |
-| Action-battle skills (`skillList`, `skill_data_table` roles) | Gamerch statue pages (b33/b34; Build 43 also the older-template pages), ShoutWiki cool-downs/uses and finisher names (Build 43, per-row `source`/`also`) | 160 statues with a wiki slot (Build 43: +47), 132 jdr-default; 18 held finishers (no wiki finisher name); 9 printed cool-downs with no slot to carry them |
+| Action leader abilities (`LEAD_*`, inline) | the same Gamerch leader numbers, all action-era lines (docs/research/30 §7) | 144 statues, 336 lines (136 with every line served; Build 43: +3041_03, 4000_23; v3 audit: the 「1回だけ」 barrier lines of 4190_13, 3321_03, 3100_12 served as `AF_BARRIER` giveLimit 1); gold/EXP and untraced lines held |
+| Action statue abilities (`abilityList`, `STAT_*`, inline) | the publisher announcement of 2017-06-01 (v3_kira_release, gamer.ne.jp; the Gamerch live page agrees) | 4190_13 only (HP1 once, ALONE SP +20.0%, streak +100%; Lv1 = Lv10); every other statue sends `[]` (docs/research/30 §7) |
+| Action-battle skills (`skillList`, `skill_data_table` roles) | Gamerch statue pages (b33/b34; Build 43 also the older-template pages), ShoutWiki cool-downs/uses and finisher names (Build 43, per-row `source`/`also`); v3 audit: the 2017-06-01 publisher announcement for 4190_13's skill (`also`) | 160 statues with a wiki slot (Build 43: +47), 132 jdr-default; 18 held finishers (no wiki finisher name); 9 printed cool-downs with no slot to carry them; 4190_13's skill SKILL_419_05 (cool-down 5 / uses 0 stay jdr-default) |
+| DoDoDo stock (`oraGauge`, Build 46) | action-era in-game status screens (Lv1 ドドドストック; local/wiki-raw/research-b33/camera-pack/review frame reads, medium-high) | by rarity in `collection.rs::ora_gauge`: ★3 1, ★4 2, ★6 3; ★1, ★2 1 and ★5 3 are jdr-default; growth-tree stock squares not built (docs/research/30 §8) |
 | Assist action params (`"action"`) | the record each statue cites (Gamerch JP lines, ShoutWiki values) | 106 statues (Build 43: +3180_62; Build 44: +4220_72, from the Bahamut assist screens); the others send the tactical row (DTAF_* mapped to AF_*) |
 | Statue traits (`tribeTypeList`) | live Gamerch statue pages, ShoutWiki categories, family fill; Build 43 research-b43 verdicts (siblings' Gamerch sets, ShoutWiki categories; medium, cited per row); Build 44 research-b44 (in-game status tabs on an ameblo blog, the atwiki 特徴 row, a Reddit trait list; cited per row) | 277 of 292 (Build 43: +8 research, +1 family fill; Build 44: +4 research, +3 family fill, 9 sets extended by a trait the wiki categories lack and 2 lower bounds replaced); 13 more are sourced as no tribe (`noTribe`); 4280_72 and 5330_72 have no source |
 | Tactical speed, evasion, hit rate, critical rate (`tactical`) | Build 44: a Reddit translator's retrospective guide (medium) and the atwiki Diavolo page (high, archived RSS); the ShoutWiki tactical template of the 2026-11-15 pack agrees where it overlaps (cited as `also`) | 17 statues (Part 5 ★6 and 3323_08); the others send our 100 / 0 / 100 / 5; the resistance grades are data (`resistGrades`) |
@@ -419,6 +438,8 @@ The assist and skill commands (after the statue command below; `$B` = local/wiki
       --labels local/l10n/export-b33.tsv --server-statues server/content/statues.json \
       --research local/wiki-raw/research-b33/action/results.jsonl \
       --research local/wiki-raw/research-b43/assists/results.jsonl \
+      --statue-research local/wiki-raw/research-v3/action_abilities/results.jsonl \
+      --minds local/wiki-raw/gamerch/minds.json \
       --affect-table server/content/masterdata/affect_table.json \
       --rule-table server/content/masterdata/affect_text_rule_table.json
     python3 -I tools/content/build_assist_abilities.py --shoutwiki local/wiki-raw/shoutwiki/statues.json \
@@ -431,8 +452,10 @@ The assist and skill commands (after the statue command below; `$B` = local/wiki
       --research local/wiki-raw/research-b34/action/results.jsonl \
       --research-kit local/wiki-raw/research-b43/action_skills/results.jsonl \
       --research-kit $B/$F/results.jsonl \
+      --research-kit local/wiki-raw/research-v3/action_skills/results.jsonl \
       --export local/l10n/export-b33.tsv --out server/content/action_skills.json
     python3 -I tools/content/build_skill_table.py --export local/l10n/export-b33.tsv \
+      --minds local/wiki-raw/gamerch/minds.json --mind-skills server/content/mind_skills.json \
       --out server/content/masterdata/skill_data_table.json
     python3 -I tools/content/build_dt_cool_turns.py \
       --research local/wiki-raw/research-b33/tactical/results.jsonl --research-b44 $B/$F/results.jsonl \
