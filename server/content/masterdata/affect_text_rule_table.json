@@ -537,6 +537,34 @@
      "Invalid",
      "Invalid"
     ]
+   },
+   {
+    "pvrs": "PRVS_NONE",
+    "baseAffectType": "BASE_BARRIER",
+    "paramRuleTypeList": [
+     "Combine",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid"
+    ]
+   },
+   {
+    "pvrs": "PRVS_NONE",
+    "baseAffectType": "BASE_HP1",
+    "paramRuleTypeList": [
+     "Combine",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid",
+     "Invalid"
+    ]
    }
   ]
  }

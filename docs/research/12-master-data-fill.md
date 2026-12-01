@@ -19,10 +19,19 @@ Every content file says which applies.
 | `yogo_table` (glossary) | null-safe: a missing table shows an empty glossary (0xDEBED8) | 167 terms by their `YOGO_*` label keys; a term without a reading key uses the client's own "―――" marker, which hides the reading box |
 | `characteristic_data` | **`Init` throws on a duplicate `id` (0xF1D188); battle NREs if it is missing once minds carry characteristics (0xF13D7C)** | the 6 characteristics and their strong/weak pairs from label keys; Lv1 +10% (ShoutWiki), higher levels ours |
 | `dtbattle_statue_affinity_table`, `statue_affinity_table` | `affinityMatrix[attacker].paramList[receiver]` is indexed without bounds checks, and short percent lists give 0 damage. So the table is either missing (neutral) or a full 6×6 | full 6×6 matrices. The chart (Brave > Tenacity > Intelli > Brave, Unity ⇄ Maverick) comes from the game's own tips; the percentages (150 / 75 / 100) are ours |
-| `oraoramode_setting` | an empty asset replaces the client's fallback rates with 0 | the client's own fallback constants (2.0 damage dealt, 0.5 taken, its speed-ups) |
+| `oraoramode_setting` | an empty asset replaces the client's fallback rates with 0 | the client's own fallback constants (2.0 damage dealt, 0.5 taken, its speed-ups). `statueModeInfoList[].affect` is unread in 3.12.0 (GetOraoraAffect 0xC42B88 has no callers; the per-type effect is the client constant EnumUtil.GetOraoraAffectType 0xD129C8: Brave 99, Intelli 12, Tenacity 17, Unity 128, Maverick 259), so it stays 0. `teamUniteInfo` (BattleModeSetting +0x20) and `teamSacrificeInfo` (+0x28) are zero-filled and held: Unity and Solitary DoDoDo have no team effect until a source gives their rates (docs/research/30 §8) |
 | `affect_table` | read by name; nothing uses it until abilities or buffs exist | the 3 affect ids the client names in code (`DTAF_SYS_OVERKILL`, `DTAF_SYS_TUTORIAL_FINISHLOCK`, `DTAF_HP1`) |
 | `clan_table`, `clan_object_table` | Towns (hidden offline) | levels and objects by their label keys; exp ours; models empty |
-| `effectReductionParam`, `state_abnormality_table`, `characterestic_skill_parameter` | null-safe; empty behaves like missing (`LoadSkillUseConditionParameter` throws on a duplicate `skillIdHash`, 0xF1BECC) | empty |
+| `effectReductionParam`, `state_abnormality_table`, `characterestic_skill_parameter` | null-safe; empty behaves like missing (`LoadSkillUseConditionParameter` throws on a duplicate `skillIdHash`, 0xF1BECC) | empty. Held (v3 audit, Build 46): `EffectManager.checkReduction` 0x1039200 reduces an effect only when its row's `reductionLevel` is above GraphicsSetting, and a missing name is never reduced, so with no rows the graphics slider changes only the Unity quality level and the camera-effect reductions (no retail rows or wiki values exist) |
+
+Held after the v3 audit (Build 46; no source gives values, so nothing is invented):
+- `oraoramode_setting` `teamUniteInfo` (BattleModeSetting +0x20) and `teamSacrificeInfo` (+0x28;
+  braveAddDEFRate 0x10 … hpReduceRate 0x2C; reader `AffectStatus.UpdateOraoraAffect` 0x2068304)
+  stay zero-filled: Unity and Solitary DoDoDo have no team effect (docs/research/30 §8).
+- Action `WaveInfo.dropList` is `[]` for every wave (quests.rs area_list). The HUD chest counter
+  counts `BattleManager.getDropItemInfo`, filled only by per-spawn drops on death
+  (`AddDropItem` 0xBFED60), so it stays at ×0 (2017 footage shows ×1).
+- `effectReductionParam` is empty, so the graphics slider reduces no effects (row above).
 
 Hashes: `buffIdHash` and `skillIdHash` are `h = 31·h + c` over the string (H). A label lookup
 returns the key itself when the label is missing (H).
@@ -181,8 +190,10 @@ What we send:
   trait filters (5000_04, 5220_14; 1020_04's Vampire filter from the 3.4.0 notice), HP above half
   (5210_04), defeated counts (5120_14) or Reversal (3323_08, 5001_14); Diavolo 5170_14's atwiki
   row (high) needs a "while time is erased" condition and a crit rate, which have no tactical
-  affect. The statue abilities (`ABI_STAT_*`) in the same records are kept as data only: the server
-  has no statue-ability rows. The action leader builder takes none of these (tactical-era values).
+  affect. The statue abilities (`ABI_STAT_*`) in the same records are kept as data only (tactical
+  era). The action battle's statue abilities are `action_abilities.json` "statues" (only 4190_13,
+  from the v3 pack's publisher announcement; docs/research/30 §7). The action leader builder takes
+  none of these (tactical-era values).
 - Rebuild: `tools/content/build_leader_abilities.py`. `--table` merges the DT_LEAD rows into the
   committed table and keeps the other rows; the usage line in the script has the full command.
 - Risk: the wiki numbers come from the action-battle era, so the balance is ours. The ability's

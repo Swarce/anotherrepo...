@@ -34,6 +34,64 @@ pub struct StageDef {
     /// `build_quests.py`); empty where no wiki lists them.
     #[serde(default)]
     pub missions: Vec<i64>,
+    /// The stage's first-clear and special rewards from a wiki (`rewards` in quests.json,
+    /// Builds 43-44); empty where no wiki lists them.
+    #[serde(default)]
+    pub rewards: StageRewards,
+}
+
+/// `rewards` of a stage in quests.json.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct StageRewards {
+    #[serde(default, rename = "firstClear")]
+    pub first_clear: Vec<RewardDef>,
+    #[serde(default)]
+    pub special: Vec<RewardDef>,
+}
+
+/// One reward as the wiki writes it: `itemId` only where the name is exactly one of the game's
+/// own ITEM_<id>_NAME labels, `qty` null where the wiki gives none.
+#[derive(Debug, Clone, Deserialize)]
+pub struct RewardDef {
+    #[serde(rename = "nameJp")]
+    pub name_jp: String,
+    pub qty: Option<i64>,
+    #[serde(rename = "itemId")]
+    pub item_id: Option<i64>,
+}
+
+/// The tactical stages' first-clear 「ダイヤ」 (atwiki; quantity 1 derived from Bahamut snA=940,
+/// docs/research/10 §Build 44). No ITEM label reads ダイヤ, so the builder leaves `itemId` null;
+/// a reward Diamond is the free Diamond Coins, item 10 (PayType Free counts `stoneNum +
+/// stoneNumFree` as item 10, docs/research/15; the id missions and the Message Box already use).
+const DIAMOND_JP: &str = "ダイヤ";
+pub const DIAMOND_COIN_ITEM: i64 = 10;
+
+/// The rewards the server can credit, as (item id, count): a wiki reward with a quantity and an
+/// item id (with `diamond`, the first-clear Diamond as item 10). A reward without a resolved id
+/// (the action chapter-final ダイヤモンドコイン: two labels, ITEM_0000 and ITEM_0010, read so; the
+/// 103 tactical specials without an exact label) is left out.
+fn creditable(list: &[RewardDef], diamond: bool) -> Vec<(i64, i64)> {
+    list.iter()
+        .filter_map(|r| {
+            let id = r
+                .item_id
+                .or((diamond && r.name_jp == DIAMOND_JP).then_some(DIAMOND_COIN_ITEM))?;
+            Some((id, r.qty.filter(|q| *q > 0)?))
+        })
+        .collect()
+}
+
+impl StageDef {
+    /// The first-clear rewards (`firstRewardList`; the stage window's `rewardItemSet[0]`).
+    pub fn first_clear_rewards(&self) -> Vec<(i64, i64)> {
+        creditable(&self.rewards.first_clear, true)
+    }
+
+    /// The special rewards (`starRewardList`; the stage window's `reward3StarsItemSet[0]`).
+    pub fn special_rewards(&self) -> Vec<(i64, i64)> {
+        creditable(&self.rewards.special, false)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -269,7 +327,7 @@ pub struct Progress {
     pub notes_seen_build: u32,
 }
 
-/// The three tactical missions of a stage (docs/research/11 §4): clear the quest, every member
+/// The three tactical missions of a stage (docs/research/11 §3): clear the quest, every member
 /// survives, clear within a number of turns. `starTarget` is the DTBattleQuestMissionClearType the
 /// client checks itself when the battle ends; `comment` is the mission's text label, with
 /// `{starParam}` replaced by `param`.
@@ -300,6 +358,16 @@ pub fn action_missions(s: &StageDef) -> [(i64, String, String); 3] {
         _ => [7, 8, 20],
     };
     types.map(|t| (t, format!("QuestMissionText_{}", t + 2), String::new()))
+}
+
+/// The three mission types a stage shows (its `starList` targets).
+pub fn stage_mission_types(c: &ChapterDef, s: &StageDef) -> [i64; 3] {
+    let rows = if c.stage_type == 1 {
+        dt_missions(s)
+    } else {
+        action_missions(s)
+    };
+    rows.map(|(t, ..)| t)
 }
 
 /// The mission types the client can report as cleared for a stage type: DT types 1..16 for
@@ -499,9 +567,31 @@ pub fn stage_info(c: &ChapterDef, s: &StageDef, n: usize, p: &Progress) -> Value
     })
 }
 
-/// AI for story enemies: an attack-only AI from the player's aipack (an empty id would fall back to
-/// the player's auto-play AI).
+/// AI for story enemies without an SP skill row: an attack-only AI from the player's aipack (an
+/// empty id would fall back to the player's auto-play AI).
 pub const DT_ENEMY_AI: &str = "zako01_cmn";
+
+/// AI for a tactical boss with an SP row (the aipack's "「通常」「スキル」２「SPスキル」予兆"): attack,
+/// skill, attack, skill, then an SP charged on turn 5 (TurnData.ChargeFlag 2, the client's turn
+/// countdown and "!!" omen; the turn falls back to an attack when the skill is not ready).
+pub const DT_BOSS_AI: &str = "boss_interval_5_sp";
+
+/// AI for a tactical mob with an SP row (the aipack's "「通常」「通常」「SP１」"): two attacks, then a
+/// charged SP on turn 3.
+pub const DT_MOB_SP_AI: &str = "zako01_interval_2_sp";
+
+/// The tactical AI table for an enemy (docs/research/11 §3). The tables and their charge flags are
+/// the client's own (aipack, H); which enemy used which one is undocumented, so this split is
+/// jdr-default (L). An enemy with no SP row keeps the attack-only table, since an SP turn would
+/// have nothing to use (`CharacterAiObserver.checkSkillAvailable` 0xEDB9F0).
+pub fn dt_enemy_ai(statue_id: &str, boss: bool) -> &'static str {
+    let has_sp = collection::find(statue_id).is_some_and(|d| d.dt_skills.iter().any(|s| s.special));
+    match (has_sp, boss) {
+        (false, _) => DT_ENEMY_AI,
+        (true, true) => DT_BOSS_AI,
+        (true, false) => DT_MOB_SP_AI,
+    }
+}
 
 /// Our pattern in area_position_pattern_table (server/content/masterdata).
 pub const DT_FORMATION: &str = "JDR_DT_DEFAULT";
@@ -595,8 +685,11 @@ pub fn area_list(c: &ChapterDef, s: &StageDef) -> Vec<Value> {
                 .iter()
                 .enumerate()
                 .map(|(k, e)| {
+                    // The boss of any stage (the first enemy of its last area) gets the omen boss
+                    // table.
+                    let ai = dt_enemy_ai(e, i + 1 == areas.len() && k == 0);
                     json!({ "enemyStatueInfo": enemy_info(e, s.enemy_level), "seq": k + 1,
-                            "difficultyTable": "", "difficultyLevel": 1, "AiId": DT_ENEMY_AI, "fastStrike": false,
+                            "difficultyTable": "", "difficultyLevel": 1, "AiId": ai, "fastStrike": false,
                             "enemySkillTable": "", "dropList": [], "disappear": 0, "hideEnemyInfo": 0,
                             // The boss intro (script camera 201, a crane up to a tilted shot and
                             // the name card; docs/research/31 §1) for the boss of a chapter's last
@@ -777,7 +870,7 @@ mod tests {
     }
 
     /// Action stages list three QuestMissionClearType missions with the game's own labels
-    /// (docs/research/11 §4); tactical stages keep their DT types.
+    /// (docs/research/11 §3); tactical stages keep their DT types.
     #[test]
     fn action_stages_list_their_own_missions() {
         let tr = crate::l10n::Translations::embedded().unwrap();

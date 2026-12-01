@@ -495,6 +495,7 @@
   },
   "SKILL_532_01": {
    "coolTurn": 6,
+   "extraAction": true,
    "page": "https://web.archive.org/web/20190723182126/https://www65.atwiki.jp/jojodrr/pages/193.html",
    "accessed": "2026-11-20"
   },

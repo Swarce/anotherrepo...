@@ -15,13 +15,16 @@ What it gives (ids, enum names and numbers only; no wiki text leaves this module
   append_affects(...)      the one append helper for affect_table and affect_text_rule_table
   ACTION_AFFECT            tactical-only DTAF_* ids -> the action AF_* id with the same meaning
 
-A param is {affectId, prvs, baseAffect, affectTextId, giveLimit -1, lv1 [8], lv10 [8], max} with
-max 'max' | 'no_max' | 'max_rejected'. Units (read in the 3.12.0 client, docs/research/30 §7):
+A param is {affectId, prvs, baseAffect, affectTextId, giveLimit, lv1 [8], lv10 [8], max} with
+max 'max' | 'no_max' | 'max_rejected'; giveLimit is -1 (never runs out) except for the 'limit' ops. Units (read in the 3.12.0 client, docs/research/30 §7):
   "N%"  -> N x 10 (per mille; damage-taken and "-" lines negative)
   "xX"  -> round((X - 1) x 1000) (a "X倍" taken line below 1 comes out negative)
   flat  -> the *_CON base with p0 = N; SP uses -> BASE_SPSTC_ADD with p0 = the count
   p1    -> the tribe (ATRBT target) or StatueType (STYPE target)
   p2    -> seconds x 10 (DEFEAT, ASSIST_USE), HP per mille (OVER_HP, UNDER_HP), tribe (ATRBT holder)
+  "N回だけ"/"N度だけ" (BARRIER, HP1: unit 'limit') -> giveLimit N, every slot 0 (the client's usable
+        count: ApplyAbilityAffect 0xF17470 passes AbilityParam.giveLimit to AddAffect 0x2062884; the
+        BARRIER and HP1 code reads no param)
 Every slot is lerped from Lv1 to Lv10 by the ability level (GetAffectParamValue 0x205F328). Lv10 is
 the wiki MAX when it is plausible (same side of neutral, at least as far out, at most 3x as far),
 else Lv1.
@@ -68,6 +71,11 @@ OPS = {
     'HP_BOOST_ATK': ('BASE_HP_BOOST_ATK', 'permil'), 'DEF_BOOST_ATK': ('BASE_DEF_BOOST_ATK', 'permil'),
     'ATK_BOOST_HP': ('BASE_ATK_BOOST_HP', 'permil'), 'ATK_BOOST_DEF': ('BASE_ATK_BOOST_DEF', 'permil'),
     'HP_BOOST_DEF': ('BASE_HP_BOOST_DEF', 'permil'), 'DEF_BOOST_HP': ('BASE_DEF_BOOST_HP', 'permil'),
+    # Charges: the count is the param's giveLimit (unit 'limit'). BARRIER 59 zeroes one hit's
+    # damage (AttackReceiver.CreateAttackReceiveInfo 0xC9D4DC: HasBaseAffect(0x3b) 0xc9d8f0,
+    # ReduceBaseAffectUsableCount 0xc9d950); HP1 58 leaves 1 HP on a lethal hit
+    # (CharacterStatus.DealHpDamage: HasBaseAffect(0x3a) 0xf0f7c4, Reduce... 0xf0f804, Max(1, hp)).
+    'BARRIER': ('BASE_BARRIER', 'limit'), 'HP1': ('BASE_HP1', 'limit'),
 }
 for _t, _w in TRIBE_WORD.items():
     OPS['ATRBT_%s_DMG_RATEADD' % _w] = ('BASE_ATRBT_DMG_RATECON', 'permil')
@@ -77,9 +85,9 @@ for _t, _w in STYPE_WORD.items():
     OPS['%s_STYPE_VCT_DAM_RATESUB' % _w] = ('BASE_STYPE_VCT_DAM_RATECON', '-permil')
 
 # BaseAffectType values the action battle reads (UpdateActiveAffectParameter 0x2066F84 cases,
-# BASE_SPSTC_ADD 27 by CalcAdditionalSpSkillUsableCount, 88 by its own reader). Anything else takes
-# the default case and is held ('no_consumer').
-CONSUMERS = set(range(1, 21)) | {23, 24, 25, 26, 27} | set(range(45, 58)) | {60, 61} \
+# BASE_SPSTC_ADD 27 by CalcAdditionalSpSkillUsableCount, 88 by its own reader; HP1 58 and BARRIER 59
+# by their own readers, see OPS). Anything else takes the default case and is held ('no_consumer').
+CONSUMERS = set(range(1, 21)) | {23, 24, 25, 26, 27} | set(range(45, 60)) | {60, 61} \
     | set(range(74, 80)) | {81} | set(range(88, 92))
 # Bases whose value counts only at battle start (max HP is computed once in SetStatueInfo), so
 # they may only use a condition known at that point.
@@ -146,6 +154,8 @@ STATS = [
     (r'^与えるダメージ:?\+?' + NUM + '%', 'DMG_RATEADD'),
     (r'^与えるダメージ:?\+?' + NUM + '追加', 'DMG_ADD'),
     (r'^受けるダメージ-' + NUM + '%', 'VCT_DAM_RATESUB'),
+    # The '+' form is a demerit (Mind 2017, Build 46): the same affect with a positive p0 (parse).
+    (r'^受けるダメージ\+' + NUM + '%', 'VCT_DAM_RATESUB'),
     (r'^受けるダメージを-' + NUM, 'VCT_DAM_SUB'),
     (r'^クリティカル発生確率', 'CRTRATE_ADD'),
     (r'^クリティカルを与え(?:た|る)(?:時|とき)のダメージ', 'CRT_DMG_RATEADD'),
@@ -160,6 +170,8 @@ STATS = [
     (r'^ステップによる跳躍距離', 'STEP_RANGE'),
     (r'^ステップ速度', 'STEP_TIME'),
     (r'^連続撃破数(?:が|に)つながりやすくなる', 'COMBO_GAUGE_RATE'),
+    (r'^(?:[0-9]+|一)回だけ、ダメージ(?:を|が)受けなくなる', 'BARRIER'),
+    (r'^再起不能のダメージを受けた(?:時|とき)、?(?:[0-9]+|一)(?:度|回)だけ、?HP1でくいしばる', 'HP1'),
     (r'^HPの' + NUM + '%分、ATKを上昇', 'HP_BOOST_ATK'),
     (r'^DEFの' + NUM + '%?分、ATKを上昇', 'DEF_BOOST_ATK'),
     (r'^ATKの' + NUM + '%分、HPを上昇', 'ATK_BOOST_HP'),
@@ -170,7 +182,6 @@ STATS = [
     (r'^(?:バトル時、)?取得ゴールド\+' + NUM + '%', 'gold_rate'),
     (r'^(?:バトル時、)?取得ゴールド\+' + NUM, 'gold_flat'),
     (r'^(?:バトル時、)?(?:スタチュー)?取得経験値\+' + NUM + '%', 'exp_rate'),
-    (r'^(?:[0-9]+|一)回だけ、ダメージ(?:を|が)受けなくなる', 'barrier'),
     (r'^吹き飛んだ敵による衝突ダメージ', 'blow_dmg'),
     (r'^爆発(?:で|による)?(?:与える)?ダメージ', 'bomber_dmg'),
 ]
@@ -225,7 +236,7 @@ def plausible_max(v1, v10, neutral):
 
 def convert(unit, v):
     return {'permil': round(v * 10), '-permil': -round(abs(v) * 10), 'flat': round(v),
-            '-flat': -round(abs(v)), 'mag': round((v - 1) * 1000), 'count': round(v)}[unit]
+            '-flat': -round(abs(v)), 'mag': round((v - 1) * 1000), 'count': round(v), 'limit': 0}[unit]
 
 
 def split_id(affect_id):
@@ -268,8 +279,8 @@ def _hold_checks(cond, op, labels):
     return None
 
 
-def _param(cond, op, p1, p2, v1, v10, sec, maxnote):
-    unit = OPS[op][1]
+def _param(cond, op, p1, p2, v1, v10, sec, maxnote, give_limit=-1, unit=None):
+    unit = unit or OPS[op][1]
     lv1, lv10 = [0] * 8, [0] * 8
     lv1[0], lv10[0] = convert(unit, v1), convert(unit, v10)
     if p1 is not None:
@@ -281,7 +292,10 @@ def _param(cond, op, p1, p2, v1, v10, sec, maxnote):
     aid = 'AF_' + (cond + '_' if cond else '') + op
     row = affect_row(aid)
     return {'affectId': aid, 'prvs': row['prvs'], 'baseAffect': row['baseAffect'],
-            'affectTextId': row['affectTextId'], 'giveLimit': -1, 'lv1': lv1, 'lv10': lv10, 'max': maxnote}
+            'affectTextId': row['affectTextId'], 'giveLimit': give_limit, 'lv1': lv1, 'lv10': lv10, 'max': maxnote}
+
+
+LIMIT = re.compile(r'(?:([0-9]+)|一)(?:回|度)だけ')
 
 
 def parse(line, labels=None):
@@ -313,10 +327,22 @@ def parse(line, labels=None):
         sec = (s1, sec2 if sec2 is not None else s10)
     if cond_m is not None and cond in ('OVER_HP', 'UNDER_HP'):
         p2 = round(float(cond_m.group(1)) * 10)
+    if OPS[op][1] == 'limit':
+        # The charge count goes to giveLimit; the line has no other number to read ('HP1' is the name).
+        held = _hold_checks(cond, op, labels)
+        if held:
+            return held, None
+        m = LIMIT.search(rest)
+        return 'ok', _param(cond, op, p1, p2, 0, 0, None, 'no_max', int(m.group(1) or 1))
     nums = re.findall(NUM, re.sub(r'^【[^】]+】', '', rest))
     if len(nums) != 1:
         return 'extra_text', None
     unit = OPS[op][1]
+    # 「受けるダメージ+N%」 (a 【デメリット】 line) raises damage taken: p0 = +N x 10 on the same
+    # *_VCT_DAM_RATESUB affect, whose base adds a signed per-mille rate (docs/research/30 §7).
+    demerit = unit == '-permil' and re.search(r'受けるダメージ\+', rest) is not None
+    if demerit:
+        unit = 'permil'
     if unit == 'flat' and float(nums[0]) != int(float(nums[0])):
         return 'nonint_flat', None
     held = _hold_checks(cond, op, labels)
@@ -328,11 +354,13 @@ def parse(line, labels=None):
         kind, g = mx[-1]
         c = float(g.group(3) if kind == 'sec' else g.group(2))
         neutral = 1.0 if unit == 'mag' else 0.0
-        if plausible_max(v1, c, neutral):
+        # A demerit shrinks as the level rises (Mind 2017: +500% at Lv1, MAX +300%): the rule
+        # runs the other way round.
+        if plausible_max(c, v1, neutral) if demerit else plausible_max(v1, c, neutral):
             v10, maxnote = c, 'max'
         else:
             maxnote = 'max_rejected'
-    return 'ok', _param(cond, op, p1, p2, v1, v10, sec, maxnote)
+    return 'ok', _param(cond, op, p1, p2, v1, v10, sec, maxnote, unit=unit)
 
 
 # --- ShoutWiki assist lines ({stat, value, percent}, lowercased stat) ----------------------------
@@ -437,7 +465,7 @@ def merge(params):
 
 def content_param(p):
     """The param as the content files keep it."""
-    return {'affectId': p['affectId'], 'giveLimit': -1, 'lv1': p['lv1'], 'lv10': p['lv10']}
+    return {'affectId': p['affectId'], 'giveLimit': p['giveLimit'], 'lv1': p['lv1'], 'lv10': p['lv10']}
 
 
 # --- inputs --------------------------------------------------------------------------------------

@@ -107,8 +107,8 @@ We send its tables (reaction tables, `battle_damage_param`, `battle_combo_param`
 | tactical.targeting | client ✓ | — | — |
 | tactical.pause_auto | client | Auto and pause work; pause lists the stage missions (Build 19) and the supporter (Build 25) | unverified |
 | tactical.evasion_crit | server | `_missDamageRate 0.25`, `_criticalDamageRate 1.5` (wiki, Build 18) | — |
-| tactical.reversal | server | On since Build 20: gauge from `dododoRate` (10/15/20%), hits taken (10%) and deaths (25%); 3 actions at 10× speed, no cool-downs (values ours) | unverified on a device |
-| tactical.overkill | client | Remaining Reversal actions become overkill hits after a boss kill in the last area (`_reversalMaxTurn` 3) | unverified |
+| tactical.reversal | server | On since Build 20: gauge from `dododoRate` (10/15/20%), hits taken (10%) and deaths (25%); since Build 33 4 turns (`_reversalMaxTurn` 4), speed ×3 (`_reversalAddSpeedUpRate` 30000) and cool turns halved (`_reversalAddSkillCoolTimeRate` 5000), as the tactical-era atwiki gives (docs/research/11 §5; gauge values ours) | unverified on a device |
+| tactical.overkill | client | Remaining Reversal actions become overkill hits after a boss kill in the last area (`_reversalMaxTurn` 4, so up to 3 overkill hits) | unverified |
 | tactical.skill_families | partial | Damage, heal and single/all classification (`build_statues.py`); time stop (Build 25) | Buff, debuff and bind families need `dtBuff` rows; the client's own `DTSC_*` labels give each family's target and turns (docs/research/26 §5) |
 | tactical.time_stop | server | 7 skills whose text says the user acts in stopped time get the client's `DTSC_WORLD_LIGHT` / `_MIDDLE` sub category (ProcessType 4, 1 or 2 turns; Build 25, docs/research/26 §5) | Turn counts ours; unverified on a device |
 

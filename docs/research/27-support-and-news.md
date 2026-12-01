@@ -36,6 +36,10 @@ Read in the 3.12.0 client: H = read in the disassembly, M = inferred. Code:
 - `bizarre_start` sends the supporter as a UserInfoMini with its whole statue (its
   `dtLeaderAbilityInfo` is the effect) and `leaderAblityId`; the pending battle remembers the
   pick, so a resumed battle keeps it.
+- `bizarre_end` sends the same supporter back as `supportUserInfo`, read from the pending battle
+  as it is settled, so the result screen shows its Support portrait (`BattleResultUIController.
+  SetUI` 0xC0E5F8 reads +0x80 and draws it only when `UserInfoMini.Valid` 0xBC8100, a non-empty
+  id); a battle without a supporter sends `{}` (v3 audit fix P2; before, the result always sent `{}`).
 - A clear with a supporter pays 10 more Friend Points (`friendPoint` on the list, and
   `mindGashaPoint` on the result; ours: the wiki gives 10 for a clear without a friend).
 - Labyrinth battles take no supporter (their flow never asks for one).

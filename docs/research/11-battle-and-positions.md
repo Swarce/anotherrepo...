@@ -126,10 +126,28 @@ description or rewards. No errors were logged.
   - After acting, the unit's gauge drops by the skill's `skillWait` (0xBA338C).
   - With `skillWait` 0 the first unit keeps acting forever. Build 12 sends 100 for attacks and 50
     for the fixed skills (L).
+  - Since v3, a skill the atwiki tags [連] (pages/24: the user's own turn comes again at once)
+    sends `skillWait` 0: only SKILL_532_01, Jotaro (Part 5) 5320_04's time stop 無敵のスタープラチナ
+    (pages/193, high; `extraAction` in `server/content/dt_cool_turns.json`). The order arrow
+    follows the wait (`DTSkillButtonController.UpdateSkillWait` 0xCF6678: 0 → arrow 0, 1–49 → 1,
+    50 → 2, 51–99 → 3, 100 → 4). Every other attack and skill keeps 100. Not done: [軽] skills (no
+    numeric wait in any source) and assist [連] (would need an assist-only skill row; untraced).
+    Side effect to check on a device: SKILL_532_01 is also 5320_04's `dtAssistSkillInfo` (its own
+    normal skill, docs/research/19 §5.3), and the assist plays the same row, so if the assist's
+    wait lands on the member who pressed Assist, that member also acts again (untraced, M).
   - Clear: `clearAreaType` 1 ends the area when every enemy is dead (0xEBD730).
   - `limitTurn`/`endureTurn` 0 means no turn limit.
-  - Story enemies now use the attack-only AI `zako01_cmn` from the player's aipack. An empty id
-    falls back to the player's auto-play AI.
+  - Story enemies use AI tables from the player's aipack (`aipack/ai/dtbattle/*.asset`; an
+    empty id falls back to the player's auto-play AI). A turn with `TurnData.ChargeFlag` 2 (ON)
+    charges: `CharacterAiObserver.getChargeCount` 0xEDB8A4 → `BattleUIOrderInfo.countDownTimer` →
+    `DTBattleTeamUIController.UpdateCountDown` 0xCCD7BC shows the turn countdown, then the "!!"
+    SP (H; 89 of the 144 tables charge). Historical: an enemy-icon number counts down to a "!!"
+    special (Bahamut snA=697/703, ShoutWiki). Since v3: the boss (first enemy of a stage's last
+    area) gets `boss_interval_5_sp` (attack, skill, attack, skill, charged SP on turn 5), other
+    enemies `zako01_interval_2_sp` (attack, attack, charged SP on turn 3), and an enemy with no
+    SP row keeps the attack-only `zako01_cmn` (one turn, ChargeFlag 0). Which stage used which
+    table is undocumented: this split is jdr-default (L). The name list the tests check is
+    `server/services/src/services/testdata/dt_ai_tables.txt`.
 - **Animations** (H):
   - The action set comes from `viewSkillId`: the client parses the number after the last `_` as
     the skill number (0xF992F0); an empty id gives −1.

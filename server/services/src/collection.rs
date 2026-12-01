@@ -807,10 +807,28 @@ impl Collection {
     }
 }
 
+/// DoDoDo stock (`BaseStatueInfo.oraGauge`) by rarity. The client sums it over the team into
+/// `OraoraGaugeCountMax` (BattleSceneUtil.SetupOraoraGauge 0xC13130); the gauge holds 3000 points
+/// per stock, so 0 everywhere meant DoDoDo could never start (docs/research/30 §8).
+/// ★3 1, ★4 2 and ★6 3 are the Lv1 status-screen reads of action-era footage
+/// (local/wiki-raw/research-b33/camera-pack/review: aiwo3bpuJj8.md Lv1 table, XdsYYHonCbc.md team
+/// sum, 9ENmP-nor4Q.md and mRvY0MOZ1JM.md). ★1, ★2 and ★5 have no Lv1 read (jdr-default: 1, 1 and
+/// 3, the last the only ★5 read, Lv65 Josuke in pKz0uNxNKC4.md); never 0. Growth-tree stock
+/// squares are not built (no sourced values).
+pub fn ora_gauge(rarity: i64) -> i64 {
+    match rarity {
+        3 => 1,
+        4 => 2,
+        6 => 3,
+        5 => 3, // jdr-default
+        _ => 1, // jdr-default (★1, ★2 and anything unknown)
+    }
+}
+
 /// `StatueInfo` as the client reads it (see docs/research/10-content.md §2.2). Tactical skill and
-/// ability details are left to the master tables (`isInit` false); the action-battle leader ability
-/// and the assist abilities go inline (`isInit` true, docs/research/30-action-battle.md §7), with
-/// the statue's traits (`tribeTypeList`).
+/// ability details are left to the master tables (`isInit` false); the action-battle leader ability,
+/// statue ability and assist abilities go inline (`isInit` true, docs/research/30-action-battle.md
+/// §7), with the statue's traits (`tribeTypeList`).
 pub fn statue_info(o: &OwnedStatue) -> Value {
     let d = find(&o.statue_id);
     let (part, rare, stype, models) = match d {
@@ -839,12 +857,13 @@ pub fn statue_info(o: &OwnedStatue) -> Value {
         "rare": rare, "rareMax": rare, "appearedPart": part,
         "description": format!("PROF_TEXT_{sid}"), "specialActionText": "",
         "charaTypeId": d.map(|d| d.psid()).unwrap_or(0),
-        "tribeTypeList": tribe_type_list(sid), "statueType": stype, "oraGauge": 0, "standRange": 0,
+        "tribeTypeList": tribe_type_list(sid), "statueType": stype, "oraGauge": ora_gauge(rare), "standRange": 0,
         "modelDataList": models, "mindCapacity": sums.mind_capacity(), "useAttr": 1, "attckType": 0,
         "addProfileName": "", "addProfile": "",
         "maxLevel": MAX_LEVEL, "sellVm": 0, "level": o.level, "bounds": 0, "exp": o.exp,
         "hp": st.hp, "eng": 0, "atk": st.atk, "def": st.def,
-        "skillList": [], "abilityList": [], "leaderAbilityInfo": action_leader_ability_at(sid, lv.leader),
+        "skillList": [], "abilityList": action_statue_ability_list(sid),
+        "leaderAbilityInfo": action_leader_ability_at(sid, lv.leader),
         "dtSkillList": [], "dtAbilityList": [], "dtLeaderAbilityInfo": leader_ability_at(sid, lv.leader),
         "characteristicList": [], "assistAttr": d.is_some_and(|d| d.assist_only) as i64, "assistSkillInfo": {},
         "assistAbilityList": assist_ability_list(sid), "dtAssistSkillInfo": assist_skill_at(sid, lv.assist),
@@ -1037,7 +1056,7 @@ pub fn dt_skill_table() -> Value {
         }
     }
     // Normal and special skills (docs/research/12 §3): one row per skill id, one category row per
-    // category label. Numbers are ours: wait 100 (ends the turn), cool-down 2 turns (special 3,
+    // category label. Numbers are ours: wait 100 (ends the turn; 0 for a [連] skill), cool-down 2 turns (special 3,
     // with 3 uses), the same hit and critical rates as the attack, no SP cost, and Reversal gauge
     // 15% (special 20%; the attack's is 10%, docs/research/11 §5). Skill Minds add the rows of
     // their skills that no statue has (docs/research/26 §3).
@@ -1090,6 +1109,13 @@ pub fn dt_skill_table() -> Value {
             ] {
                 row[k] = v;
             }
+            // A [連] skill (dt_cool_turns.json extraAction, atwiki pages/24 and pages/193) leaves
+            // the action gauge where it is, so its user acts again at once (0xBA338C; the order
+            // arrow shows 0, DTSkillButtonController.UpdateSkillWait 0xCF6678). Others keep the
+            // template's 100.
+            if dt_extra_action(&s.id) {
+                row["skillWait"] = json!(0);
+            }
             list.push(row);
         }
     }
@@ -1124,6 +1150,17 @@ pub const COOL_TURN_LEVEL_GAIN: i64 = 2;
 /// Documented tactical cool turns per skill id (server/content/dt_cool_turns.json).
 pub const DT_COOL_TURNS_JSON: &str = include_str!("../../content/dt_cool_turns.json");
 
+fn dt_cool_turns_doc() -> &'static Value {
+    static CELL: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    CELL.get_or_init(|| serde_json::from_str(DT_COOL_TURNS_JSON).unwrap_or(Value::Null))
+}
+
+/// Whether a tactical skill is tagged [連] (its user acts again at once; dt_cool_turns.json
+/// `extraAction`, built from the atwiki by tools/content/build_dt_cool_turns.py).
+pub fn dt_extra_action(skill_id: &str) -> bool {
+    dt_cool_turns_doc()["skills"][skill_id]["extraAction"] == true
+}
+
 /// A tactical skill's cool turn at the highest skill level and its uses (0 = unlimited).
 /// Players listed the cool turn at the highest level (the tactical-era atwiki and the Bahamut forum;
 /// from Build 44 a 2019 Reddit retrospective naming each skill's label; docs/research/26 §4): the
@@ -1131,9 +1168,7 @@ pub const DT_COOL_TURNS_JSON: &str = include_str!("../../content/dt_cool_turns.j
 /// there: attack skills 3, time stops 6/9/10 for 1/2/3 stopped turns, heals 8, special (SP) skills 5
 /// with 3 uses. How much the levels below take off is not documented (COOL_TURN_LEVEL_GAIN, ours).
 pub fn dt_cool_turn(s: &DtSkill) -> (i64, i64) {
-    static CELL: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-    let doc = CELL.get_or_init(|| serde_json::from_str(DT_COOL_TURNS_JSON).unwrap_or(Value::Null));
-    let known = &doc["skills"][&s.id];
+    let known = &dt_cool_turns_doc()["skills"][&s.id];
     let default_uses = if s.special { 3 } else { 0 };
     let uses = known["uses"].as_i64().unwrap_or(default_uses);
     if let Some(ct) = known["coolTurn"].as_i64() {
@@ -1499,6 +1534,95 @@ pub fn action_leaders() -> &'static std::collections::HashMap<String, ActionLead
             })
             .unwrap_or_default()
     })
+}
+
+/// The action-battle statue abilities by statueId (action_abilities.json "statues": the statue's
+/// own passive, `StatueInfo.abilityList`; docs/research/30-action-battle.md §7).
+pub fn action_statue_abilities() -> &'static std::collections::HashMap<String, ActionLeader> {
+    static CELL: std::sync::OnceLock<std::collections::HashMap<String, ActionLeader>> =
+        std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct Doc {
+            #[serde(default)]
+            statues: Vec<ActionLeader>,
+        }
+        serde_json::from_str::<Doc>(ACTION_ABILITIES_JSON)
+            .map(|d| {
+                d.statues
+                    .into_iter()
+                    .map(|l| (l.statue_id.clone(), l))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// One action-battle Mind ability (action_abilities.json "minds"): `MindInfo.abilityInfo` for the
+/// single-Mind exceptions the builder serves (Build 46: Mind 2017; the general route is held,
+/// docs/research/16).
+#[derive(Debug, Clone, Deserialize)]
+pub struct ActionMindAbility {
+    #[serde(rename = "mindId")]
+    pub mind_id: String,
+    #[serde(rename = "abilityId")]
+    pub ability_id: String,
+    #[serde(rename = "abilityName")]
+    pub ability_name: String,
+    pub params: Vec<ActionParam>,
+}
+
+/// The action-battle Mind abilities by mindId.
+pub fn action_mind_abilities() -> &'static std::collections::HashMap<String, ActionMindAbility> {
+    static CELL: std::sync::OnceLock<std::collections::HashMap<String, ActionMindAbility>> =
+        std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct Doc {
+            #[serde(default)]
+            minds: Vec<ActionMindAbility>,
+        }
+        serde_json::from_str::<Doc>(ACTION_ABILITIES_JSON)
+            .map(|d| {
+                d.minds
+                    .into_iter()
+                    .map(|m| (m.mind_id.clone(), m))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
+}
+
+/// `MindInfo.abilityInfo`: the Mind's action ability with its params inline (`isInit` true) at the
+/// Mind's level (the client interpolates Lv1 -> Lv10 by it: `ApplyEquipMindAbilityAffect`
+/// 0xF17864, source 3). `{}` for every Mind without a served row.
+pub fn action_mind_ability(mind_id: &str, level: i64) -> Value {
+    match action_mind_abilities().get(mind_id) {
+        Some(m) => json!({
+            "abilityId": m.ability_id, "abilityLevel": level.clamp(1, MIND_MAX_LEVEL),
+            "abilityName": m.ability_name,
+            "abilityParamList": m.params.iter().map(action_param).collect::<Vec<_>>(),
+            "isInit": true
+        }),
+        None => json!({}),
+    }
+}
+
+/// `StatueInfo.abilityList`: the statue ability with its params inline (`isInit` true, level 1;
+/// Lv1 = Lv10 where the source prints no MAX). The action battle applies every valid entry to the
+/// statue itself (`CharacterStatus.SetStatueInfo` 0xF17DC4 -> `ApplyStatueAbilityAffect`
+/// 0xF17370, source 2). `[]` for a statue without a sourced row.
+pub fn action_statue_ability_list(statue_id: &str) -> Vec<Value> {
+    action_statue_abilities()
+        .get(statue_id)
+        .map(|l| {
+            vec![json!({
+                "abilityId": l.ability_id, "abilityLevel": 1, "abilityName": l.ability_name,
+                "abilityParamList": l.params.iter().map(action_param).collect::<Vec<_>>(),
+                "isInit": true
+            })]
+        })
+        .unwrap_or_default()
 }
 
 /// An `AbilityParam` as the client reads it (`affectId`, `giveLimit`, `paramListLv1_0..7`,
@@ -2248,7 +2372,12 @@ mod tests {
             for p in params {
                 let o = p.as_object().unwrap();
                 assert!(p["affectId"].as_str().is_some_and(|s| !s.is_empty()));
-                assert_eq!(p["giveLimit"], -1);
+                // -1 never runs out; the BARRIER charges are a count (docs/research/30 §7).
+                if p["affectId"] == "AF_BARRIER" {
+                    assert!(p["giveLimit"].as_i64().unwrap() >= 1);
+                } else {
+                    assert_eq!(p["giveLimit"], -1);
+                }
                 assert_eq!(o.len(), 18, "affectId, giveLimit and 16 slots");
                 for i in 0..8 {
                     for lv in [1, 10] {
@@ -2290,6 +2419,100 @@ mod tests {
         // 4110_01 has a gold line only (no client consumer): nothing to send.
         assert_eq!(action_leader_ability("4110_01"), json!({}));
         assert_eq!(ACTION_LEADER_LEVEL, 1);
+    }
+
+    /// Statue abilities (`abilityList`) and the Kira leader barrier (v3_kira_release, the
+    /// 2017-06-01 publisher announcement; docs/research/30 §7): 4190_13 sends three inline statue
+    /// ability params (HP1 once, ALONE SP +20.0%, streak +100%) and three leader params (HPMAX
+    /// +25%, BARRIER once, Stand users +8%); every affect id has an affect_table row. A statue
+    /// without a row sends `[]`.
+    #[test]
+    fn statue_abilities_and_the_kira_barrier() {
+        let affects: std::collections::HashMap<String, String> = serde_json::from_str::<Value>(
+            crate::masterdata::TABLES
+                .iter()
+                .find(|(n, _)| *n == "affect_table")
+                .unwrap()
+                .1,
+        )
+        .unwrap()["data"]["paramList"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["affectId"].as_str().unwrap().to_string(),
+                    r["baseAffect"].as_str().unwrap().to_string(),
+                )
+            })
+            .collect();
+        let info = |sid: &str| {
+            statue_info(&OwnedStatue {
+                statue_id: sid.into(),
+                level: 1,
+                ..Default::default()
+            })
+        };
+        let v = info("4190_13");
+        let list = v["abilityList"].as_array().unwrap();
+        assert_eq!(list.len(), 1);
+        let a = &list[0];
+        assert_eq!(a["abilityId"], "STAT_4190_13");
+        assert_eq!(a["abilityName"], "ABI_STAT_NAME_4190_13");
+        assert_eq!(a["abilityLevel"], 1);
+        assert_eq!(a["isInit"], true);
+        let p = a["abilityParamList"].as_array().unwrap();
+        let got: Vec<(&str, i64, i64, i64)> = p
+            .iter()
+            .map(|x| {
+                (
+                    x["affectId"].as_str().unwrap(),
+                    x["giveLimit"].as_i64().unwrap(),
+                    x["paramListLv1_0"].as_i64().unwrap(),
+                    x["paramListLv10_0"].as_i64().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("AF_HP1", 1, 0, 0),
+                ("AF_ALONE_SP_SKILL_RATEADD", -1, 200, 200),
+                ("AF_COMBO_GAUGE_RATE", -1, 1000, 1000),
+            ]
+        );
+        assert_eq!(affects["AF_HP1"], "BASE_HP1");
+        assert_eq!(
+            affects["AF_ALONE_SP_SKILL_RATEADD"],
+            "BASE_SP_SKILL_RATECON"
+        );
+        assert_eq!(affects["AF_BARRIER"], "BASE_BARRIER");
+        let lead = v["leaderAbilityInfo"]["abilityParamList"]
+            .as_array()
+            .unwrap();
+        assert_eq!(lead.len(), 3);
+        let barrier = lead.iter().find(|x| x["affectId"] == "AF_BARRIER").unwrap();
+        assert_eq!(barrier["giveLimit"], 1);
+        assert!((0..8).all(|i| barrier[format!("paramListLv1_{i}")] == 0
+            && barrier[format!("paramListLv10_{i}")] == 0));
+        // Every statue: each statue- and leader-ability affect id has a row.
+        for d in statues() {
+            let v = info(&d.statue_id);
+            let mut ps: Vec<Value> = Vec::new();
+            for a in v["abilityList"].as_array().unwrap() {
+                ps.extend(a["abilityParamList"].as_array().unwrap().iter().cloned());
+            }
+            if let Some(l) = v["leaderAbilityInfo"]["abilityParamList"].as_array() {
+                ps.extend(l.iter().cloned());
+            }
+            for x in ps {
+                let id = x["affectId"].as_str().unwrap();
+                assert!(affects.contains_key(id), "{}: {id} has no row", d.statue_id);
+            }
+            if !action_statue_abilities().contains_key(&d.statue_id) {
+                assert_eq!(v["abilityList"], json!([]), "{}", d.statue_id);
+            }
+        }
     }
 
     /// assistAbilityList: the wiki action params where the content has them, else the tactical row
@@ -3260,7 +3483,7 @@ pub fn mind_info(o: &OwnedMind) -> Value {
     json!({
         "mindId": id, "name": format!("MIND_NAME_{id}"), "nameSortIndex": 0, "rare": rare, "cost": cost,
         "description": format!("MIND_TEXT_{id}"), "mindType": mind_type,
-        "abilityInfo": {}, "skillInfo": skill_info, "dtAbilityInfo": ability, "dtSkillInfo": dt_skill,
+        "abilityInfo": action_mind_ability(id, o.level), "skillInfo": skill_info, "dtAbilityInfo": ability, "dtSkillInfo": dt_skill,
         "tokkouInfo": {}, "dtTokkouInfo": {}, "pvpAbilityInfo": {}, "dtPvpAbilityInfo": {},
         "maxLevel": MIND_MAX_LEVEL, "sellVm": 0, "linkParam": "", "tipsText": "", "level": o.level.max(1), "exp": o.exp,
         "limitCharaList": limit, "limitTribeList": [], "limitStatueType": 0, "limitCount": 0,
@@ -3493,6 +3716,42 @@ mod links_and_skills_tests {
             assert_eq!(
                 (r["dtMaxCoolTurn"].clone(), r["dtLimitCount"].clone()),
                 (json!(8), json!(5))
+            );
+        }
+    }
+
+    /// DoDoDo needs a non-zero stock (oraGauge, summed over the team by the client): every statue
+    /// sends at least 1, with the sourced ★3 1, ★4 2 and ★6 3 (docs/research/30 §8).
+    #[test]
+    fn battle_statue_info_sends_dododo_stock() {
+        for d in statues() {
+            let o = OwnedStatue {
+                uid: 1,
+                statue_id: d.statue_id.clone(),
+                level: 1,
+                exp: 0,
+                get_date: String::new(),
+                tree: Vec::new(),
+                boost: 0,
+            };
+            let g = battle_statue_info(&o)["oraGauge"].as_i64().unwrap();
+            assert!(g >= 1, "{} sends oraGauge {g}", d.statue_id);
+            let want = match d.rarity() {
+                3 => Some(1),
+                4 => Some(2),
+                6 => Some(3),
+                _ => None,
+            };
+            if let Some(w) = want {
+                assert_eq!(g, w, "{} (rarity {})", d.statue_id, d.rarity());
+            }
+        }
+        assert_eq!((ora_gauge(3), ora_gauge(4), ora_gauge(6)), (1, 2, 3));
+        assert!((1..=6).all(|r| ora_gauge(r) >= 1));
+        for r in [3, 4, 6] {
+            assert!(
+                statues().iter().any(|d| d.rarity() == r),
+                "a rarity-{r} statue"
             );
         }
     }

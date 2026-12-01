@@ -4181,7 +4181,10 @@
   },
   "4190_13": {
    "attack": "SKILL_419_99",
-   "skill": null,
+   "skill": {
+    "id": "SKILL_419_05",
+    "from": "v3_kira_release"
+   },
    "sp": {
     "id": "SKILL_419_09",
     "cooldown": 8,
@@ -4196,7 +4199,15 @@
     "source": "Gamerch ジョジョDR攻略Wiki (live)",
     "page": "https://jojodr.gamerch.com/【孤高】吉良吉影★5（吉良吉影は静かに暮らしたい）",
     "accessed": "2026-11-20",
-    "note": "skill names matched to the game's SKILL_NAME labels (sp: strict match; finisher: strict match); cool-downs and uses as printed (action era)"
+    "note": "skill names matched to the game's SKILL_NAME labels (skill: strict match (publisher announcement (gamer.ne.jp)); sp: strict match; finisher: strict match); cool-downs and uses as printed (action era)",
+    "also": [
+     {
+      "source": "publisher announcement (gamer.ne.jp)",
+      "page": "https://www.gamer.ne.jp/news/201706010008/",
+      "accessed": "2026-12-01",
+      "published": "2017-06-01"
+     }
+    ]
    }
   },
   "4190_14": {

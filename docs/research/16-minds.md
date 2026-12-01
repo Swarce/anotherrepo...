@@ -213,3 +213,21 @@ battle pause screen and the support pick all print ability effects through
 - **Held:** this abilityInfo route. How `AddAffect` applies a `*_CON` value in the action battle
   (flat units, any cap) and the `AFFECT_*_ADD` text label are unread. The tactical `dtAbilityInfo`
   stays as in §6.
+- **Build 46 (v3 audit P9): one exception, Mind 2017** 「そこにシビれる！あこがれるゥ！」. Its
+  `abilityInfo` is served inline (`isInit` true, abilityId `MIND_2017`, abilityLevel = the Mind
+  level; action_abilities.json "minds", built by `build_action_abilities.py --minds` from the
+  Gamerch ☆2 list, Wayback 20241110173914, Lv1 also on the v3 pack's screenshot v3_appliv_04):
+  - 受けるダメージ+500.0% (MAX +300.0%) 【デメリット】 → `AF_VCT_DAM_RATESUB` (BASE_VCT_DAM_RATECON,
+    a rate, not a flat `*_CON`) with p0 +5000 at Lv1 and +3000 at Lv10. `action_vocab.py` reads the
+    '+' form as a demerit: positive p0, and a MAX smaller than Lv1 is accepted.
+  - 3回だけ、ダメージを受けなくなる → `AF_BARRIER`, giveLimit 3 (the BARRIER op of Build 46,
+    docs/research/30 §7).
+  - Open: whether +500.0% gives 5× or 6× damage taken (the consumer is untraced); check the detail
+    text ('+' sign) and the damage on a device. `dtAbilityInfo` stays DT_MIND_ATK_2 (no source gives
+    the 3.12 tactical effect). Every other Mind still sends `abilityInfo` {}.
+- **Skill-Mind cool-downs (Build 46, v3 audit P10).** The Gamerch capture's `skill_cooldown`
+  column (minds.json, from the ☆4 Mind list, Wayback 20241110180500, 50 Minds) is the skill's
+  クールタイム in whole seconds, sometimes in full-width digits ('５' for 4035). `build_skill_table.py`
+  writes it to the Mind skill's `skill_data_table` row through mind_skills.json (19 rows change,
+  e.g. 4060 SKILL_419_08 and 4004 SKILL_101_10 10 → 20). A statue page's printed cool-down wins over
+  it. `skill_uses` is not used yet: uses and skillRate stay jdr-default.

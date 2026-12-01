@@ -1318,6 +1318,33 @@
     "affectLimitNormal": [],
     "affectLimitExtra": [],
     "textSortIndex": 0
+   },
+   {
+    "affectId": "AF_BARRIER",
+    "affectTextId": "AFFECT_BARRIER_TEXT",
+    "prvs": "PRVS_NONE",
+    "baseAffect": "BASE_BARRIER",
+    "affectLimitNormal": [],
+    "affectLimitExtra": [],
+    "textSortIndex": 0
+   },
+   {
+    "affectId": "AF_HP1",
+    "affectTextId": "AFFECT_HP1_TEXT",
+    "prvs": "PRVS_NONE",
+    "baseAffect": "BASE_HP1",
+    "affectLimitNormal": [],
+    "affectLimitExtra": [],
+    "textSortIndex": 0
+   },
+   {
+    "affectId": "AF_ALONE_SP_SKILL_RATEADD",
+    "affectTextId": "AFFECT_ALONE_SP_SKILL_RATEADD_TEXT",
+    "prvs": "PRVS_ALONE",
+    "baseAffect": "BASE_SP_SKILL_RATECON",
+    "affectLimitNormal": [],
+    "affectLimitExtra": [],
+    "textSortIndex": 0
    }
   ]
  }

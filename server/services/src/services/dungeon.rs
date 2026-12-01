@@ -439,6 +439,9 @@ pub fn bizarre_end(ctx: &Ctx, env: &RequestEnvelope, stage_id: &str, won: bool) 
             friend_points: 0,
             now_point: 0,
             old_result: crate::services::event::no_ranking_result(),
+            support_user: json!({}),
+            first_reward: Vec::new(),
+            star_reward: Vec::new(),
         },
     )
 }
